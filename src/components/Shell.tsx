@@ -22,7 +22,9 @@ import {
   Settings,
   FlaskConical,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useApp } from "./AppProvider";
+import { SPRING } from "@/lib/motion";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -112,13 +114,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh md:flex">
       {/* Desktop sidebar */}
-      <aside className="no-print sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+      <aside className="no-print sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-[var(--slate-3)] md:flex">
         <div className="flex items-center gap-2 px-5 py-5">
-          <div className="grid size-9 place-items-center rounded-lg bg-brand-600 text-white">
+          <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
             <Boxes className="size-5" />
           </div>
           <div className="leading-tight">
-            <div className="font-bold">DLMI Spare Parts</div>
+            <div className="font-display font-semibold tracking-tight">DLMI Spare Parts</div>
             <div className="text-xs text-slate-500">Engineering store</div>
           </div>
         </div>
@@ -132,7 +134,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
-        <header className="no-print sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
+        <header className="no-print sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-background/80 px-4 py-3 backdrop-blur">
           <button className="rounded-lg p-1.5 hover:bg-slate-100 md:hidden" onClick={() => setMenuOpen(true)} aria-label="Menu">
             <Menu className="size-5" />
           </button>
@@ -227,13 +229,21 @@ function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badg
     <Link
       href={item.href}
       className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium",
-        active ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50",
+        "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+        active ? "font-medium text-foreground" : "text-muted-foreground hover:bg-[var(--slate-4)] hover:text-foreground",
       )}
     >
-      <item.icon className="size-4.5" />
-      <span className="flex-1">{item.label}</span>
-      {badge > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">{badge}</span>}
+      {/* the active highlight slides between items, as in the library's Sidebar 2.0 */}
+      {active && (
+        <motion.span
+          layoutId="nav-active"
+          transition={SPRING.default}
+          className="absolute inset-0 rounded-lg bg-card shadow-xs ring-1 ring-border"
+        />
+      )}
+      <item.icon className={cn("relative size-4.5 transition-transform duration-200 group-hover:scale-110", active && "text-primary")} />
+      <span className="relative flex-1">{item.label}</span>
+      {badge > 0 && <span className="relative rounded-full bg-[var(--red-9)] px-1.5 text-[11px] font-semibold text-white tabular-nums">{badge}</span>}
     </Link>
   );
 }
@@ -241,7 +251,7 @@ function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badg
 function UserBox({ onSignOut }: { onSignOut: () => void }) {
   const { profile } = useApp();
   return (
-    <div className="border-t border-slate-200 p-3">
+    <div className="border-t border-border p-3">
       <div className="mb-2 px-2 text-sm">
         <div className="font-semibold">{profile.full_name}</div>
         <div className="text-xs text-slate-500">

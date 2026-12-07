@@ -48,3 +48,11 @@ export function useImageUrl(path: string | null) {
   }, [path]);
   return url;
 }
+
+/** Signed URLs for many photos at once, for components that need plain URLs (e.g. the catalogue cards). */
+export function signImageUrls(paths: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(paths.filter(Boolean))];
+  return Promise.all(
+    unique.map((p) => new Promise<[string, string | null]>((done) => request(p, (u) => done([p, u])))),
+  ).then((pairs) => new Map(pairs.filter((x): x is [string, string] => !!x[1])));
+}

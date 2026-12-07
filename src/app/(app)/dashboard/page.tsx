@@ -59,7 +59,7 @@ interface TopStation {
   withdrawals: number;
 }
 
-const COLORS = { out: "#dc2626", risk: "#f59e0b", ok: "#10b981", taken: "#145fb0", added: "#94a3b8" };
+const COLORS = { out: "#dc2626", risk: "#f59e0b", ok: "#10b981", taken: "#3e63dd", added: "#94a3b8" };
 
 export default function DashboardPage() {
   const [kpi, setKpi] = useState<Kpis | null>(null);

@@ -1,7 +1,8 @@
 import clsx, { type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
 import type { StockStatus } from "./types";
 
-export const cn = (...v: ClassValue[]) => clsx(v);
+export const cn = (...v: ClassValue[]) => twMerge(clsx(v));
 
 export const USERNAME_DOMAIN = "dlmi.local";
 export const usernameToEmail = (u: string) => `${u.trim().toLowerCase()}@${USERNAME_DOMAIN}`;
