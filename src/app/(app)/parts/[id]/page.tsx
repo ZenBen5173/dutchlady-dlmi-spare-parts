@@ -1,0 +1,406 @@
+"use client";
+import Link from "next/link";
+import { use, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Flag, Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
+import { useApp } from "@/components/AppProvider";
+import { MovementModal } from "@/components/MovementModal";
+import { PartImage, StatusChip, Toast } from "@/components/ui";
+import { MovementList } from "@/components/MovementList";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import type { Movement, Part, PartRisk, RestockTask } from "@/lib/types";
+import { errMsg, fmtDate } from "@/lib/utils";
+import { TASK_LABEL } from "@/lib/tasks";
+
+interface Code {
+  id: number;
+  code: string;
+  code_type: string;
+}
+
+export default function PartDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const partId = Number(id);
+  const { can, machineName, stationName, suppliers, machines, stations } = useApp();
+  const [part, setPart] = useState<Part | null>(null);
+  const [codes, setCodes] = useState<Code[]>([]);
+  const [moves, setMoves] = useState<Movement[]>([]);
+  const [risk, setRisk] = useState<PartRisk | null>(null);
+  const [task, setTask] = useState<RestockTask | null>(null);
+  const [modal, setModal] = useState<"take" | "return" | null>(null);
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [form, setForm] = useState<Partial<Part>>({});
+  const [saving, setSaving] = useState(false);
+  const [newCode, setNewCode] = useState({ code: "", code_type: "maker" });
+
+  const load = useCallback(async () => {
+    const sb = supabaseBrowser();
+    const [p, c, m, r, t] = await Promise.all([
+      sb.from("parts").select("*").eq("id", partId).single(),
+      sb.from("part_codes").select("id, code, code_type").eq("part_id", partId).order("code_type"),
+      sb.from("stock_movements").select("*").eq("part_id", partId).order("created_at", { ascending: false }).limit(50),
+      sb.from("part_risk").select("*").eq("part_id", partId).maybeSingle(),
+      sb
+        .from("restock_tasks")
+        .select("*")
+        .eq("part_id", partId)
+        .in("status", ["alerted", "registered_in_sap", "ordered"])
+        .maybeSingle(),
+    ]);
+    setPart(p.data);
+    setForm(p.data ?? {});
+    setCodes(c.data ?? []);
+    setMoves(m.data ?? []);
+    setRisk(r.data);
+    setTask(t.data);
+  }, [partId]);
+
+  useEffect(() => {
+    load();
+    const sb = supabaseBrowser();
+    const ch = sb
+      .channel(`part-${partId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "parts", filter: `id=eq.${partId}` }, load)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "stock_movements", filter: `part_id=eq.${partId}` }, load)
+      .subscribe();
+    return () => {
+      sb.removeChannel(ch);
+    };
+  }, [load, partId]);
+
+  if (!part)
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="size-6 animate-spin text-slate-400" />
+      </div>
+    );
+
+  const editable = can("admin", "buyer");
+
+  async function save() {
+    setSaving(true);
+    const { error } = await supabaseBrowser()
+      .from("parts")
+      .update({
+        description: form.description,
+        bin: form.bin,
+        machine_id: form.machine_id,
+        station_id: form.station_id,
+        supplier_id: form.supplier_id,
+        is_critical: form.is_critical,
+        is_food_contact: form.is_food_contact,
+        sourcing: form.sourcing,
+        threshold: form.threshold,
+        restock_qty: form.restock_qty,
+        reorder_point: form.reorder_point,
+        lead_time_days: form.lead_time_days,
+        unit_price: form.unit_price,
+        warranty_months: form.warranty_months,
+        shelf_life_months: form.shelf_life_months,
+      })
+      .eq("id", partId);
+    setSaving(false);
+    setToast(error ? { msg: errMsg(error), ok: false } : { msg: "Settings saved", ok: true });
+    load();
+  }
+
+  async function flag() {
+    const note = prompt("Why does this part need restocking? (optional)") ?? undefined;
+    const { error } = await supabaseBrowser().rpc("flag_restock", { p_part_id: partId, p_note: note || null });
+    setToast(error ? { msg: errMsg(error), ok: false } : { msg: "Restock requested — buyers notified", ok: true });
+    load();
+  }
+
+  async function addCode() {
+    if (!newCode.code.trim()) return;
+    const { error } = await supabaseBrowser()
+      .from("part_codes")
+      .insert({ part_id: partId, code: newCode.code.trim(), code_type: newCode.code_type });
+    setToast(error ? { msg: errMsg(error), ok: false } : { msg: "Code linked", ok: true });
+    setNewCode({ code: "", code_type: "maker" });
+    load();
+  }
+
+  async function removeCode(cid: number) {
+    await supabaseBrowser().from("part_codes").delete().eq("id", cid);
+    load();
+  }
+
+  const num = (v: string) => (v === "" ? null : Number(v));
+
+  return (
+    <div className="space-y-4">
+      <Link href="/parts" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <ArrowLeft className="size-4" /> Parts
+      </Link>
+
+      <div className="card flex flex-col gap-4 p-4 sm:flex-row">
+        <PartImage path={part.image_path} className="size-32 sm:size-40" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip status={part.stock_status} />
+            {part.is_critical && <span className="chip bg-purple-100 text-purple-800 ring-purple-200">Critical</span>}
+            {part.is_food_contact && <span className="chip bg-sky-100 text-sky-800 ring-sky-200">Food contact</span>}
+            {part.category && <span className="chip bg-slate-100 text-slate-700 ring-slate-200">{part.category}</span>}
+          </div>
+          <h1 className="mt-2 text-xl font-bold">{part.description ?? "(no description)"}</h1>
+          <div className="font-mono text-sm text-slate-500">{part.code}</div>
+          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            <Info k="Bin" v={part.bin} />
+            <Info k="Machine" v={machineName(part.machine_id)} />
+            <Info k="Station" v={stationName(part.station_id)} />
+            <Info k="Maker" v={part.brand} />
+            <Info k="Standard" v={part.standard} />
+            <Info k="Size" v={part.size} />
+          </div>
+        </div>
+        <div className="flex flex-col items-stretch gap-2 sm:w-48">
+          <div className="rounded-xl bg-slate-50 p-3 text-center">
+            <div className="text-xs text-slate-500 uppercase">On hand</div>
+            <div className="text-4xl font-bold tabular-nums">{part.qty_unknown ? "?" : part.qty_on_hand}</div>
+            {part.qty_unknown && <div className="text-xs text-slate-500">Blank in Excel — needs a stock count</div>}
+            <div className="text-xs text-slate-500">{part.unit}</div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn-primary" disabled={part.qty_on_hand <= 0 || part.qty_unknown} onClick={() => setModal("take")}>
+              <Minus className="size-4" /> Take
+            </button>
+            <button className="btn-secondary" onClick={() => setModal("return")}>
+              <Plus className="size-4" /> Return
+            </button>
+          </div>
+          {task ? (
+            <Link href="/tasks" className="rounded-xl bg-amber-50 p-2 text-center text-xs text-amber-800">
+              Restock task: <b>{TASK_LABEL[task.status]}</b>
+            </Link>
+          ) : (
+            <button className="btn-secondary" onClick={flag}>
+              <Flag className="size-4" /> Needs restock
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="card p-4">
+          <h2 className="mb-3 font-semibold">Usage & prediction</h2>
+          {risk && risk.events > 0 ? (
+            <dl className="space-y-1.5 text-sm">
+              <Row k="Withdrawals logged" v={`${risk.events} (${risk.total_out} ${part.unit})`} />
+              <Row k="Last used" v={fmtDate(risk.last_out)} />
+              <Row k="Avg use per week" v={(risk.daily_rate * 7).toFixed(2)} />
+              <Row k="Days of cover" v={risk.days_of_cover ?? "—"} />
+              <Row k="Expected run-out" v={fmtDate(risk.runout_date)} />
+              <Row k="Lead time" v={`${risk.lead_time_days} days`} />
+              <Row k="Suggested reorder point" v={risk.suggested_reorder_point} />
+              <Row k="Risk" v={<span className="font-semibold capitalize">{risk.risk_level}</span>} />
+            </dl>
+          ) : (
+            <p className="text-sm text-slate-500">No withdrawals logged yet. A prediction appears once the part has been used.</p>
+          )}
+          <Equivalents partId={partId} sourcing={part.sourcing} />
+        </div>
+
+        <div className="card p-4">
+          <h2 className="mb-3 font-semibold">Codes this part goes by</h2>
+          <ul className="mb-3 space-y-1.5">
+            {codes.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 text-sm">
+                <span className="font-mono">{c.code}</span>
+                <span className="chip bg-slate-100 text-slate-600 ring-slate-200">{c.code_type}</span>
+                {editable && c.code !== part.code && (
+                  <button className="ml-auto text-slate-400 hover:text-red-600" onClick={() => removeCode(c.id)} aria-label="Remove code">
+                    <Trash2 className="size-4" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {editable && (
+            <div className="flex gap-2">
+              <input
+                className="input"
+                placeholder="Add maker / supplier code"
+                value={newCode.code}
+                onChange={(e) => setNewCode({ ...newCode, code: e.target.value })}
+              />
+              <select className="input w-28" value={newCode.code_type} onChange={(e) => setNewCode({ ...newCode, code_type: e.target.value })}>
+                <option value="maker">maker</option>
+                <option value="supplier">supplier</option>
+                <option value="sap">SAP</option>
+                <option value="other">other</option>
+              </select>
+              <button className="btn-secondary" onClick={addCode}>
+                Add
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="card p-4">
+          <h2 className="mb-3 font-semibold">Settings</h2>
+          <fieldset disabled={!editable} className="grid grid-cols-2 gap-3">
+            <Field label="Alert threshold">
+              <input className="input" type="number" value={form.threshold ?? ""} onChange={(e) => setForm({ ...form, threshold: Number(e.target.value) })} />
+            </Field>
+            <Field label="Restock amount">
+              <input className="input" type="number" value={form.restock_qty ?? ""} onChange={(e) => setForm({ ...form, restock_qty: Number(e.target.value) })} />
+            </Field>
+            <Field label="Reorder point">
+              <input
+                className="input"
+                type="number"
+                placeholder={risk ? `Suggested ${risk.suggested_reorder_point}` : ""}
+                value={form.reorder_point ?? ""}
+                onChange={(e) => setForm({ ...form, reorder_point: num(e.target.value) })}
+              />
+            </Field>
+            <Field label="Lead time (days)">
+              <input className="input" type="number" value={form.lead_time_days ?? ""} onChange={(e) => setForm({ ...form, lead_time_days: num(e.target.value) })} />
+            </Field>
+            <Field label="Unit price (RM)">
+              <input className="input" type="number" step="0.01" value={form.unit_price ?? ""} onChange={(e) => setForm({ ...form, unit_price: num(e.target.value) })} />
+            </Field>
+            <Field label="Warranty (months)">
+              <input className="input" type="number" value={form.warranty_months ?? ""} onChange={(e) => setForm({ ...form, warranty_months: num(e.target.value) })} />
+            </Field>
+            <Field label="Supplier" wide>
+              <select className="input" value={form.supplier_id ?? ""} onChange={(e) => setForm({ ...form, supplier_id: num(e.target.value) })}>
+                <option value="">—</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Machine">
+              <select className="input" value={form.machine_id ?? ""} onChange={(e) => setForm({ ...form, machine_id: num(e.target.value), station_id: null })}>
+                <option value="">—</option>
+                {machines.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Station">
+              <select className="input" value={form.station_id ?? ""} onChange={(e) => setForm({ ...form, station_id: num(e.target.value) })}>
+                <option value="">—</option>
+                {stations
+                  .filter((s) => !form.machine_id || s.machine_id === form.machine_id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            <Field label="Bin">
+              <input className="input" value={form.bin ?? ""} onChange={(e) => setForm({ ...form, bin: e.target.value })} />
+            </Field>
+            <Field label="Sourcing">
+              <select className="input" value={form.sourcing} onChange={(e) => setForm({ ...form, sourcing: e.target.value as Part["sourcing"] })}>
+                <option value="oem_only">OEM only</option>
+                <option value="equivalent_ok">Equivalent allowed</option>
+                <option value="generic_ok">Generic OK</option>
+              </select>
+            </Field>
+            <label className="col-span-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!form.is_critical} onChange={(e) => setForm({ ...form, is_critical: e.target.checked })} /> Critical part
+            </label>
+            <label className="col-span-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!form.is_food_contact} onChange={(e) => setForm({ ...form, is_food_contact: e.target.checked })} /> Food
+              contact (certified material only)
+            </label>
+          </fieldset>
+          {editable && (
+            <button className="btn-primary mt-3 w-full" onClick={save} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save settings
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="card p-4">
+        <h2 className="mb-3 font-semibold">Activity history</h2>
+        <MovementList moves={moves} hidePart />
+      </div>
+
+      <MovementModal
+        open={!!modal}
+        onClose={() => setModal(null)}
+        parts={[part]}
+        initialType={modal ?? "take"}
+        onDone={(msg, ok) => setToast({ msg, ok })}
+      />
+      <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+function Info({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <span className="text-slate-500">{k}: </span>
+      <span className="font-medium">{v ?? "—"}</span>
+    </div>
+  );
+}
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-slate-500">{k}</dt>
+      <dd className="text-right font-medium tabular-nums">{v}</dd>
+    </div>
+  );
+}
+function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? "col-span-2" : undefined}>
+      <label className="label">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+interface Equivalent {
+  part_id: number;
+  code: string;
+  description: string | null;
+  qty_on_hand: number;
+  sourcing: string;
+  match: string;
+}
+
+function Equivalents({ partId, sourcing }: { partId: number; sourcing: string }) {
+  const [rows, setRows] = useState<Equivalent[] | null>(null);
+  useEffect(() => {
+    supabaseBrowser()
+      .rpc("part_equivalents", { p_part_id: partId })
+      .then(({ data }) => setRows((data as Equivalent[]) ?? []));
+  }, [partId]);
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-3">
+      <h3 className="mb-1 text-sm font-semibold">Possible equivalents</h3>
+      {sourcing === "oem_only" ? (
+        <p className="mb-2 text-xs text-red-700">This part is marked OEM only. Do not substitute without engineering approval.</p>
+      ) : (
+        <p className="mb-2 text-xs text-slate-500">Same standard or same type and size. Check before fitting.</p>
+      )}
+      <ul className="space-y-1 text-sm">
+        {rows.map((r) => (
+          <li key={r.part_id} className="flex items-center gap-2">
+            <Link href={`/parts/${r.part_id}`} className="min-w-0 flex-1 hover:underline">
+              <span className="line-clamp-1">{r.description}</span>
+              <span className="block truncate font-mono text-xs text-slate-500">
+                {r.code} · {r.match}
+              </span>
+            </Link>
+            <span className={r.qty_on_hand > 0 ? "text-xs text-emerald-700" : "text-xs text-red-600"}>{r.qty_on_hand} in stock</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
