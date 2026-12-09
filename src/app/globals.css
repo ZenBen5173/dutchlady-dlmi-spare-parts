@@ -178,6 +178,16 @@
 .no-native-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-native-scrollbar::-webkit-scrollbar { width: 0; height: 0; }
 
+/* Procedures tower: dashes flowing down the path, and a dot travelling along it */
+@keyframes tower-flow {
+  to { stroke-dashoffset: -14; }
+}
+@keyframes tower-travel {
+  0% { offset-distance: 0%; opacity: 0; }
+  10%, 90% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+
 /* AnimatedLucide: draws any lucide icon's strokes on */
 @keyframes icon-draw {
   from { stroke-dashoffset: 1; }

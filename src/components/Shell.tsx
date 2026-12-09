@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
+  Fingerprint,
   BarChart3,
   Bell,
   Boxes,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useApp } from "./AppProvider";
+import { PasskeysModal } from "./PasskeysModal";
 import { SPRING } from "@/lib/motion";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -332,6 +334,7 @@ function NavLink({ item, active, badge, collapsed = false }: { item: NavItem; ac
 
 function UserBox({ onSignOut, collapsed = false }: { onSignOut: () => void; collapsed?: boolean }) {
   const { profile } = useApp();
+  const [bio, setBio] = useState(false);
   return (
     <div className="space-y-1 border-t border-border px-2 py-3 whitespace-nowrap">
       <div className="flex items-center gap-3 px-[11px] py-1" title={collapsed ? `${profile.full_name} · ${ROLE_LABEL[profile.role]}` : undefined}>
@@ -345,6 +348,16 @@ function UserBox({ onSignOut, collapsed = false }: { onSignOut: () => void; coll
           </div>
         </div>
       </div>
+      <button
+        onClick={() => setBio(true)}
+        title={collapsed ? "Biometric sign-in" : undefined}
+        aria-label="Biometric sign-in"
+        className="flex w-full items-center gap-3 rounded-lg px-[15px] py-2 text-sm text-muted-foreground transition-colors hover:bg-[var(--slate-4)] hover:text-foreground"
+      >
+        <Fingerprint className="size-4.5 shrink-0" />
+        <span className={fade(collapsed)}>Biometric sign-in</span>
+      </button>
+      <PasskeysModal open={bio} onClose={() => setBio(false)} />
       <button
         onClick={onSignOut}
         title={collapsed ? "Sign out" : undefined}
