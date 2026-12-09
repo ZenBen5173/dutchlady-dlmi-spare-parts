@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import {
   Bar,
   BarChart,
@@ -62,6 +63,14 @@ interface TopStation {
 const COLORS = { out: "#dc2626", risk: "#f59e0b", ok: "#10b981", taken: "#3e63dd", added: "#94a3b8" };
 
 export default function DashboardPage() {
+  // Bars grow in when the data arrives, each series a beat after the one before. Off for "reduce motion".
+  const reduceMotion = useReducedMotion();
+  const grow = (step: number) => ({
+    isAnimationActive: !reduceMotion,
+    animationBegin: step * 180,
+    animationDuration: 900,
+    animationEasing: "ease-out" as const,
+  });
   const [kpi, setKpi] = useState<Kpis | null>(null);
   const [weekly, setWeekly] = useState<Weekly[]>([]);
   const [byMachine, setByMachine] = useState<ByMachine[]>([]);
@@ -132,20 +141,22 @@ export default function DashboardPage() {
         <Stat label="Open restock tasks" value={kpi.open_tasks} tone="blue" hint={`${kpi.pending_logs} logs pending`} />
       </div>
 
+      {/* charts wait 250 ms before redrawing on resize (debounce), so sliding the sidebar doesn't redraw them every frame;
+          overflow-hidden clips them while they briefly keep the old width */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card p-4">
+        <div className="card min-w-0 overflow-hidden p-4">
           <h2 className="mb-1 font-semibold">Weekly usage vs restock</h2>
           <p className="mb-3 text-xs text-slate-500">Units taken out and added back each week</p>
           {weekly.length ? (
-            <ResponsiveContainer width="100%" height={240}>
+            <ResponsiveContainer width="100%" height={240} debounce={250}>
               <BarChart data={weekly}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                 <XAxis dataKey="week" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar isAnimationActive={false} dataKey="qty_out" name="Taken" fill={COLORS.taken} radius={[4, 4, 0, 0]} />
-                <Bar isAnimationActive={false} dataKey="qty_in" name="Added" fill={COLORS.added} radius={[4, 4, 0, 0]} />
+                <Bar {...grow(0)} dataKey="qty_out" name="Taken" fill={COLORS.taken} radius={[4, 4, 0, 0]} />
+                <Bar {...grow(1)} dataKey="qty_in" name="Added" fill={COLORS.added} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -153,20 +164,20 @@ export default function DashboardPage() {
           )}
         </div>
 
-        <div className="card p-4">
+        <div className="card min-w-0 overflow-hidden p-4">
           <h2 className="mb-1 font-semibold">Stock health by machine</h2>
           <p className="mb-3 text-xs text-slate-500">Number of parts at each stock level</p>
-          <ResponsiveContainer width="100%" height={240}>
+          <ResponsiveContainer width="100%" height={240} debounce={250}>
             <BarChart data={byMachine} layout="vertical" margin={{ left: 8 }}>
               <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
               <XAxis type="number" tick={{ fontSize: 11 }} />
               <YAxis type="category" dataKey="machine" width={120} tick={{ fontSize: 11 }} />
               <Tooltip />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar isAnimationActive={false} dataKey="out_of_stock" name="Out" stackId="a" fill={COLORS.out} />
-              <Bar isAnimationActive={false} dataKey="at_risk" name="High risk" stackId="a" fill={COLORS.risk} />
-              <Bar isAnimationActive={false} dataKey="in_stock" name="OK" stackId="a" fill={COLORS.ok} />
-              <Bar isAnimationActive={false} dataKey="qty_unknown" name="Qty unknown" stackId="a" fill="#cbd5e1" />
+              <Bar {...grow(0)} dataKey="out_of_stock" name="Out" stackId="a" fill={COLORS.out} />
+              <Bar {...grow(1)} dataKey="at_risk" name="High risk" stackId="a" fill={COLORS.risk} />
+              <Bar {...grow(2)} dataKey="in_stock" name="OK" stackId="a" fill={COLORS.ok} />
+              <Bar {...grow(3)} dataKey="qty_unknown" name="Qty unknown" stackId="a" fill="#cbd5e1" />
             </BarChart>
           </ResponsiveContainer>
         </div>

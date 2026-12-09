@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Minus, Plus, Search, X } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MovementModal } from "@/components/MovementModal";
@@ -24,7 +24,8 @@ export default function PartsPage() {
   const [machineId, setMachineId] = useState<number | "">("");
   const [stationId, setStationId] = useState<number | "">("");
   const [status, setStatus] = useState<StockStatus | "">("");
-  const [bin, setBin] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("bin") ?? "")));
+  // read ?bin= (shelf QR labels) the same way on the server and in the browser, so hydration matches
+  const [bin, setBin] = useState(useSearchParams().get("bin") ?? "");
   const [parts, setParts] = useState<Part[]>([]);
   const [photos, setPhotos] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -51,13 +52,14 @@ export default function PartsPage() {
       if (bin.trim()) query = query.ilike("bin", `${bin.trim().replace(/[%_]/g, "")}%`);
       return query;
     };
-    // the API returns at most 1,000 rows per request, so fetch in chunks
+    // the API returns at most 1,000 rows per request: ask for the first two chunks together (the full list is
+    // ~1,600), then keep going only if both came back full
     const list: Part[] = [];
-    for (let from = 0; from < MAX; from += CHUNK) {
-      const { data } = await page(from);
+    for (let from = 0; from < MAX; from += CHUNK * 2) {
+      const res = await Promise.all([page(from), page(from + CHUNK)]);
       if (id !== reqId.current) return;
-      list.push(...((data ?? []) as Part[]));
-      if (!data || data.length < CHUNK) break;
+      res.forEach(({ data }) => list.push(...((data ?? []) as Part[])));
+      if (res.some(({ data }) => !data || data.length < CHUNK)) break;
     }
     setParts(list);
     setLoading(false);
@@ -66,8 +68,11 @@ export default function PartsPage() {
     if (id === reqId.current) setPhotos(urls);
   }, [q, machineId, stationId, status, bin]);
 
+  // first load straight away; later filter changes wait for typing to pause
+  const first = useRef(true);
   useEffect(() => {
-    const t = setTimeout(load, 250);
+    const t = setTimeout(load, first.current ? 0 : 250);
+    first.current = false;
     return () => clearTimeout(t);
   }, [load]);
 

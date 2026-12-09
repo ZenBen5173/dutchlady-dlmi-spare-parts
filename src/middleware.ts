@@ -33,11 +33,12 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  let user = null;
+  // getClaims verifies the JWT locally against the project's cached public key (ES256) and only calls Supabase when
+  // the token needs refreshing, instead of a network round trip to the auth server on every page load like getUser.
+  let user: string | null = null;
   try {
-    ({
-      data: { user },
-    } = await supabase.auth.getUser());
+    const { data } = await supabase.auth.getClaims();
+    user = data?.claims?.sub ?? null;
   } catch (error) {
     console.error("middleware: Supabase auth check failed", error);
   }

@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { DynamicIcon, type IconName } from "lucide-react/dynamic";
+import { iconFor, type IconName } from "@/components/ui/icon-registry";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE } from "@/lib/motion";
 
@@ -86,6 +86,7 @@ export const AnimatedLucide = forwardRef<
     return () => observer.disconnect();
   }, [name, playing]);
 
+  const Icon = iconFor(name);
   const start = useCallback(() => setPlaying(true), []);
   const stop = useCallback(() => setPlaying(false), []);
 
@@ -108,8 +109,7 @@ export const AnimatedLucide = forwardRef<
         } as React.CSSProperties
       }
     >
-      <DynamicIcon
-        name={name}
+      <Icon
         size={size}
         className={cn(
           playing &&

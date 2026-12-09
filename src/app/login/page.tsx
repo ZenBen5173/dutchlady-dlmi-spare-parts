@@ -1,15 +1,33 @@
 "use client";
 import { useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Boxes, Loader2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowRight, BellRing, Eye, EyeOff, Loader2, Lock, ScanSearch, User, Wrench } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { usernameToEmail } from "@/lib/utils";
 
+/**
+ * Dutch Lady look: royal blue, milk white and a red accent, with a flowing "milk wave".
+ */
+const LOGO_SRC = "/dutch-lady-logo-round.png";
+const DL = { blue: "#0a4ea3", deep: "#062f6b", sky: "#e8f1fc", red: "#e2231a" };
+
+const FEATURES = [
+  { icon: ScanSearch, title: "Find parts fast" },
+  { icon: Wrench, title: "Take & return" },
+  { icon: BellRing, title: "Low-stock alerts" },
+];
+
 export default function LoginPage() {
   const router = useRouter();
+  const reduce = useReducedMotion();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [caps, setCaps] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
@@ -20,8 +38,9 @@ export default function LoginPage() {
       email: usernameToEmail(username),
       password,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
+      setTries((t) => t + 1);
       setError("Wrong name or password.");
       return;
     }
@@ -29,48 +48,232 @@ export default function LoginPage() {
     router.refresh();
   }
 
+  const rise = (i: number) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 0, y: 14 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.55, delay: 0.07 * i, ease: [0.22, 1, 0.36, 1] as const },
+        };
+
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-brand-700 to-brand-900 px-4">
-      <form onSubmit={onSubmit} className="card w-full max-w-sm p-6">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-xl bg-brand-600 text-white">
-            <Boxes className="size-6" />
+    <main
+      className="grid min-h-dvh bg-white lg:grid-cols-[1.1fr_1fr]"
+      style={{ "--dl-blue": DL.blue, "--dl-deep": DL.deep, "--dl-sky": DL.sky, "--dl-red": DL.red } as React.CSSProperties}
+    >
+      {/* brand panel */}
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--dl-blue)] to-[var(--dl-deep)] text-white lg:flex lg:flex-col lg:p-12">
+        <div className="pointer-events-none absolute -top-32 -right-24 size-[28rem] rounded-full bg-white/10 blur-3xl" />
+        <Dots />
+
+        <motion.div {...rise(0)} className="relative">
+          <div className="flex items-center gap-4">
+            <Logo size={72} />
+            <div className="leading-tight">
+              <p className="text-lg font-bold">DLMI Spare Parts</p>
+              <p className="text-sm text-white/70">Dutch Lady Milk Industries</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-lg font-bold leading-tight">DLMI Spare Parts</h1>
-            <p className="text-sm text-slate-500">Engineering store</p>
-          </div>
+        </motion.div>
+
+        <div className="relative mt-auto mb-auto max-w-md pt-10 pb-40">
+          <motion.h2 {...rise(2)} className="text-4xl leading-[1.1] font-bold xl:text-5xl">
+            The right spare part,
+            <br />
+            right when the line stops.
+          </motion.h2>
+
+          <ul className="mt-9 space-y-4">
+            {FEATURES.map((f, i) => (
+              <motion.li key={f.title} {...rise(3 + i)} className="flex items-center gap-4">
+                <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-[var(--dl-blue)] shadow-sm">
+                  <f.icon className="size-5" />
+                </div>
+                <p className="font-semibold">{f.title}</p>
+              </motion.li>
+            ))}
+          </ul>
         </div>
-        <label className="label" htmlFor="u">
-          Name
-        </label>
-        <input
-          id="u"
-          className="input mb-4"
-          autoComplete="username"
-          autoCapitalize="none"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          required
-        />
-        <label className="label" htmlFor="p">
-          Password
-        </label>
-        <input
-          id="p"
-          type="password"
-          className="input mb-4"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy}>
-          {busy && <Loader2 className="size-4 animate-spin" />} Sign in
-        </button>
-        <p className="mt-4 text-center text-xs text-slate-400">Accounts are created by the admin.</p>
-      </form>
+
+        <MilkWave reduce={!!reduce} />
+      </section>
+
+      {/* form */}
+      <section className="relative flex items-center justify-center overflow-hidden px-5 py-12 sm:px-8">
+        {/* small screens: the blue band and wave sit on top instead of beside */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[var(--dl-deep)] to-[var(--dl-blue)] lg:hidden">
+          <svg viewBox="0 0 400 40" preserveAspectRatio="none" className="absolute -bottom-px h-10 w-full fill-white">
+            <path d="M0 34Q200 -6 400 34V40H0z" />
+          </svg>
+        </div>
+
+        <div className="relative w-full max-w-sm">
+          <motion.div {...rise(0)} className="mb-8 flex flex-col items-center gap-3 lg:hidden">
+            <Logo size={88} />
+            <p className="text-sm font-semibold text-[var(--dl-deep)]">DLMI Spare Parts</p>
+          </motion.div>
+
+          <motion.h1 {...rise(1)} className="text-2xl font-bold text-[var(--dl-deep)] sm:text-3xl">
+            Welcome back
+          </motion.h1>
+
+          <motion.form {...rise(3)} onSubmit={onSubmit} className="mt-7 space-y-5">
+            <Field id="u" label="Name" icon={User}>
+              <input
+                id="u"
+                className="dl-input"
+                placeholder="Your name"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoFocus
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+            </Field>
+
+            <Field id="p" label="Password" icon={Lock}>
+              <input
+                id="p"
+                type={show ? "text" : "password"}
+                className="dl-input pr-11"
+                placeholder="••••••••"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
+                onBlur={() => setCaps(false)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShow((s) => !s)}
+                className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-[var(--dl-sky)] hover:text-[var(--dl-blue)]"
+                aria-label={show ? "Hide password" : "Show password"}
+              >
+                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </Field>
+            {caps && <p className="-mt-3 text-xs text-amber-600">Caps Lock is on</p>}
+
+            {error && (
+              <motion.p
+                key={tries}
+                initial={reduce ? false : { x: 0 }}
+                animate={reduce ? undefined : { x: [0, -6, 6, -3, 0] }}
+                transition={{ duration: 0.35 }}
+                className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-[var(--dl-red)]"
+                role="alert"
+              >
+                {error}
+              </motion.p>
+            )}
+
+            <button
+              className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--dl-blue)] text-[15px] font-semibold text-white shadow-lg shadow-[var(--dl-blue)]/30 transition-[background-color,transform] duration-150 hover:bg-[var(--dl-deep)] focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={busy}
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Signing in…
+                </>
+              ) : (
+                <>
+                  Sign in <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                </>
+              )}
+            </button>
+          </motion.form>
+        </div>
+      </section>
     </main>
+  );
+}
+
+function Field({ id, label, icon: Icon, children }: { id: string; label: string; icon: typeof User; children: React.ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <div className="relative">
+        <Icon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The round Dutch Lady logo on a white disc. */
+function Logo({ size, className }: { size: number; className?: string }) {
+  return (
+    <span
+      className={`grid shrink-0 place-items-center rounded-full bg-white shadow-lg shadow-black/20 ring-4 ring-white/25 ${className ?? ""}`}
+      style={{ width: size, height: size }}
+    >
+      <Image src={LOGO_SRC} alt="Dutch Lady" width={size} height={size} priority className="size-[84%] object-contain" />
+    </span>
+  );
+}
+
+/** Rolling green hills rising to the right, the boy standing on them, and a milk wave along the front. */
+function MilkWave({ reduce }: { reduce: boolean }) {
+  const drift = reduce ? {} : { animate: { x: [0, -24, 0] }, transition: { duration: 8, repeat: Infinity, ease: "easeInOut" as const } };
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-64">
+      <svg viewBox="0 0 1440 260" preserveAspectRatio="none" className="absolute inset-0 size-full">
+        <defs>
+          <linearGradient id="hill-back" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#a6dc78" />
+            <stop offset="1" stopColor="#7fc35c" />
+          </linearGradient>
+          <linearGradient id="hill-front" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#6cc04f" />
+            <stop offset="1" stopColor="#3f9a3a" />
+          </linearGradient>
+        </defs>
+        <path d="M0 205C300 180 620 160 900 118c200-30 380-70 540-62v204H0z" fill="url(#hill-back)" />
+      </svg>
+      {/* the boy stands behind the front hill, which hides the bottom edge of the photo */}
+      <motion.div
+        initial={reduce ? false : { opacity: 0, y: 40 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.8, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        className="absolute right-[5%] bottom-8 h-48 xl:h-64 2xl:h-80"
+      >
+        <Image src="/login-boy-full.png" alt="" width={362} height={570} priority className="h-full w-auto drop-shadow-xl" />
+      </motion.div>
+      <svg viewBox="0 0 1440 260" preserveAspectRatio="none" className="absolute inset-0 size-full">
+        <path d="M0 228c380-24 700-10 1000-30 180-12 320-14 440-6v74H0z" fill="url(#hill-front)" />
+      </svg>
+      <motion.svg {...drift} viewBox="0 0 1440 60" preserveAspectRatio="none" className="absolute -left-10 bottom-0 h-12 w-[calc(100%+80px)] fill-white/50">
+        <path d="M0 24C240 4 460 40 740 22s500-20 700 0v38H0z" />
+      </motion.svg>
+      <svg viewBox="0 0 1440 60" preserveAspectRatio="none" className="absolute bottom-0 h-9 w-full fill-white">
+        <path d="M0 30C260 14 520 44 820 30s460-18 620-6v36H0z" />
+      </svg>
+    </div>
+  );
+}
+
+/** A soft dotted texture in the top corner. */
+function Dots() {
+  return (
+    <svg className="pointer-events-none absolute top-0 right-0 h-80 w-80 text-white/15" aria-hidden>
+      <defs>
+        <pattern id="dl-dots" width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1.5" fill="currentColor" />
+        </pattern>
+        <radialGradient id="dl-dots-fade" cx="100%" cy="0%" r="100%">
+          <stop offset="0" stopColor="white" />
+          <stop offset="1" stopColor="white" stopOpacity="0" />
+        </radialGradient>
+        <mask id="dl-dots-mask">
+          <rect width="100%" height="100%" fill="url(#dl-dots-fade)" />
+        </mask>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#dl-dots)" mask="url(#dl-dots-mask)" />
+    </svg>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
   Bell,
@@ -11,6 +11,8 @@ import {
   History,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldAlert,
   Truck,
   Users,
@@ -25,6 +27,7 @@ import {
 import { motion } from "motion/react";
 import { useApp } from "./AppProvider";
 import { SPRING } from "@/lib/motion";
+import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -48,7 +51,7 @@ const NAV: NavItem[] = [
 ];
 const MOBILE_TABS = ["/parts", "/pending", "/tasks", "/dashboard"];
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, initialCollapsed = false }: { children: React.ReactNode; initialCollapsed?: boolean }) {
   const { profile } = useApp();
   const pathname = usePathname();
   const router = useRouter();
@@ -56,6 +59,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState(0);
   const [openTasks, setOpenTasks] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  // remembered in a cookie, so the server draws the sidebar at the right width and it doesn't jump on load
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const toggleSidebar = useCallback(() => {
+    setCollapsed((c) => {
+      document.cookie = `${SIDEBAR_COOKIE}=${c ? 0 : 1}; path=/; max-age=31536000; samesite=lax`;
+      return !c;
+    });
+  }, []);
+
+  // Ctrl/Cmd + B toggles the sidebar, as in most editors
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSidebar]);
   const [demo, setDemo] = useState<{ loaded_at: string | null; movements: number } | null>(null);
 
   const items = NAV.filter((n) => !n.roles || n.roles.includes(profile.role));
@@ -114,22 +137,58 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh md:flex">
       {/* Desktop sidebar */}
-      <aside className="no-print sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-[var(--slate-3)] md:flex">
-        <div className="flex items-center gap-2 px-5 py-5">
-          <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <Boxes className="size-5" />
+      {/* Only the width animates. Icons sit at the same x in both states and labels fade instead of mounting and
+          unmounting, so nothing jumps while the sidebar slides. */}
+      <aside
+        className={cn(
+          "no-print sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-[var(--slate-3)] md:flex",
+          "transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          collapsed ? "w-16" : "w-60",
+        )}
+      >
+        <div className="flex items-center gap-2 px-3.5 py-5">
+          {/* collapsed, the logo doubles as the expand button and shows the panel icon on hover */}
+          <button
+            onClick={collapsed ? toggleSidebar : undefined}
+            tabIndex={collapsed ? 0 : -1}
+            aria-label={collapsed ? "Expand sidebar" : undefined}
+            title={collapsed ? "Expand sidebar (Ctrl/⌘ B)" : undefined}
+            className={cn(
+              "group/logo relative grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs",
+              !collapsed && "cursor-default",
+            )}
+          >
+            <Boxes className={cn("size-5 transition-opacity duration-150", collapsed && "group-hover/logo:opacity-0")} />
+            <PanelLeftOpen
+              className={cn(
+                "absolute size-4.5 opacity-0 transition-opacity duration-150",
+                collapsed && "group-hover/logo:opacity-100",
+              )}
+            />
+          </button>
+          <div className={cn("min-w-0 flex-1 leading-tight whitespace-nowrap", fade(collapsed))}>
+            <div className="truncate font-display font-semibold tracking-tight">DLMI Spare Parts</div>
+            <div className="truncate text-xs text-slate-500">Engineering store</div>
           </div>
-          <div className="leading-tight">
-            <div className="font-display font-semibold tracking-tight">DLMI Spare Parts</div>
-            <div className="text-xs text-slate-500">Engineering store</div>
-          </div>
+          <button
+            onClick={toggleSidebar}
+            tabIndex={collapsed ? -1 : 0}
+            className={cn(
+              "shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-[var(--slate-4)] hover:text-foreground",
+              fade(collapsed),
+            )}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar (Ctrl/⌘ B)"
+          >
+            <PanelLeftClose className="size-4.5" />
+          </button>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
+        <nav className="flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto px-2">
           {items.map((n) => (
-            <NavLink key={n.href} item={n} active={isActive(n.href)} badge={badgeFor(n.badge)} />
+            <NavLink key={n.href} item={n} active={isActive(n.href)} badge={badgeFor(n.badge)} collapsed={collapsed} />
           ))}
         </nav>
-        <UserBox onSignOut={signOut} />
+        <UserBox onSignOut={signOut} collapsed={collapsed} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -224,12 +283,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badge: number }) {
+/** Labels fade out quickly when collapsing and fade in a little late when expanding, once there is room for them. */
+function fade(hidden: boolean) {
+  return cn(
+    "transition-opacity motion-reduce:transition-none",
+    hidden ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-100 duration-200",
+  );
+}
+
+function NavLink({ item, active, badge, collapsed = false }: { item: NavItem; active: boolean; badge: number; collapsed?: boolean }) {
   return (
     <Link
       href={item.href}
+      title={collapsed ? item.label : undefined}
+      aria-label={collapsed ? item.label : undefined}
       className={cn(
-        "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+        // px-[15px] inside the nav's px-2 puts the icon at the centre of the 64 px rail, in both states
+        "group relative flex items-center gap-3 rounded-lg px-[15px] py-2 text-sm whitespace-nowrap transition-colors",
         active ? "font-medium text-foreground" : "text-muted-foreground hover:bg-[var(--slate-4)] hover:text-foreground",
       )}
     >
@@ -241,25 +311,48 @@ function NavLink({ item, active, badge }: { item: NavItem; active: boolean; badg
           className="absolute inset-0 rounded-lg bg-card shadow-xs ring-1 ring-border"
         />
       )}
-      <item.icon className={cn("relative size-4.5 transition-transform duration-200 group-hover:scale-110", active && "text-primary")} />
-      <span className="relative flex-1">{item.label}</span>
-      {badge > 0 && <span className="relative rounded-full bg-[var(--red-9)] px-1.5 text-[11px] font-semibold text-white tabular-nums">{badge}</span>}
+      <item.icon className={cn("relative size-4.5 shrink-0 transition-transform duration-200 group-hover:scale-110", active && "text-primary")} />
+      <span className={cn("relative flex-1 truncate", fade(collapsed))}>{item.label}</span>
+      {badge > 0 && (
+        <>
+          <span className={cn("relative rounded-full bg-[var(--red-9)] px-1.5 text-[11px] font-semibold text-white tabular-nums", fade(collapsed))}>
+            {badge}
+          </span>
+          <span
+            className={cn(
+              "absolute top-1.5 left-[30px] size-2 rounded-full bg-[var(--red-9)] ring-2 ring-[var(--slate-3)] transition-opacity",
+              collapsed ? "opacity-100 delay-150 duration-200" : "opacity-0 duration-100",
+            )}
+          />
+        </>
+      )}
     </Link>
   );
 }
 
-function UserBox({ onSignOut }: { onSignOut: () => void }) {
+function UserBox({ onSignOut, collapsed = false }: { onSignOut: () => void; collapsed?: boolean }) {
   const { profile } = useApp();
   return (
-    <div className="border-t border-border p-3">
-      <div className="mb-2 px-2 text-sm">
-        <div className="font-semibold">{profile.full_name}</div>
-        <div className="text-xs text-slate-500">
-          @{profile.username} · {ROLE_LABEL[profile.role]}
+    <div className="space-y-1 border-t border-border px-2 py-3 whitespace-nowrap">
+      <div className="flex items-center gap-3 px-[11px] py-1" title={collapsed ? `${profile.full_name} · ${ROLE_LABEL[profile.role]}` : undefined}>
+        <div className="grid size-[26px] shrink-0 place-items-center rounded-full bg-card text-xs font-semibold ring-1 ring-border">
+          {profile.full_name.trim().charAt(0).toUpperCase()}
+        </div>
+        <div className={cn("min-w-0 flex-1 text-sm leading-tight", fade(collapsed))}>
+          <div className="truncate font-semibold">{profile.full_name}</div>
+          <div className="truncate text-xs text-slate-500">
+            @{profile.username} · {ROLE_LABEL[profile.role]}
+          </div>
         </div>
       </div>
-      <button onClick={onSignOut} className="btn-secondary w-full">
-        <LogOut className="size-4" /> Sign out
+      <button
+        onClick={onSignOut}
+        title={collapsed ? "Sign out" : undefined}
+        aria-label="Sign out"
+        className="flex w-full items-center gap-3 rounded-lg px-[15px] py-2 text-sm text-muted-foreground transition-colors hover:bg-[var(--slate-4)] hover:text-foreground"
+      >
+        <LogOut className="size-4.5 shrink-0" />
+        <span className={fade(collapsed)}>Sign out</span>
       </button>
     </div>
   );

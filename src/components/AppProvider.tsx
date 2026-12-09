@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Machine, Profile, Role, Station, Supplier } from "@/lib/types";
 
@@ -21,7 +21,7 @@ export function AppProvider({ profile, children }: { profile: Profile; children:
   const [stations, setStations] = useState<Station[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
 
-  async function reloadLookups() {
+  const reloadLookups = useCallback(async () => {
     const sb = supabaseBrowser();
     const [m, s, sup] = await Promise.all([
       sb.from("machines").select("*").order("name"),
@@ -31,22 +31,28 @@ export function AppProvider({ profile, children }: { profile: Profile; children:
     setMachines(m.data ?? []);
     setStations(s.data ?? []);
     setSuppliers(sup.data ?? []);
-  }
+  }, []);
 
   useEffect(() => {
     reloadLookups();
-  }, []);
+  }, [reloadLookups]);
 
-  const value: Ctx = {
-    profile,
-    machines,
-    stations,
-    suppliers,
-    machineName: (id) => machines.find((m) => m.id === id)?.name ?? "—",
-    stationName: (id) => stations.find((s) => s.id === id)?.name ?? "—",
-    can: (...roles) => roles.includes(profile.role),
-    reloadLookups,
-  };
+  // Stable value and O(1) name lookups: pages map these over ~1,600 parts, and a fresh object on every render
+  // made every consumer recompute its rows.
+  const value = useMemo<Ctx>(() => {
+    const mById = new Map(machines.map((m) => [m.id, m.name]));
+    const sById = new Map(stations.map((s) => [s.id, s.name]));
+    return {
+      profile,
+      machines,
+      stations,
+      suppliers,
+      machineName: (id) => (id == null ? "—" : (mById.get(id) ?? "—")),
+      stationName: (id) => (id == null ? "—" : (sById.get(id) ?? "—")),
+      can: (...roles) => roles.includes(profile.role),
+      reloadLookups,
+    };
+  }, [profile, machines, stations, suppliers, reloadLookups]);
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 

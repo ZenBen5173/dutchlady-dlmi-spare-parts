@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { iconNames, type IconName } from "lucide-react/dynamic";
+import { iconNames, type IconName } from "@/components/ui/icon-registry";
 import { Search, X } from "lucide-react";
 import { AnimatedLucide } from "@/components/ui/animated-lucide";
 import { cn } from "@/lib/utils";
@@ -112,7 +112,7 @@ export function IconPicker({
 
       {!deferred.trim() && (
         <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-          Search to reach all {iconNames.length.toLocaleString()}.
+          Search to reach all {iconNames.length}.
         </p>
       )}
     </div>
