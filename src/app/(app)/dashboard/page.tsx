@@ -2,27 +2,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Loader2 } from "lucide-react";
+import { motion } from "motion/react";
 import { CatalogueGrid, ViewTabs, type CatalogueView } from "@/components/gustflow-table/components/CatalogueGrid";
 import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types";
+import { MachineHealthChart } from "@/components/MachineHealthChart";
 import { PageHeader, PartImage } from "@/components/ui";
 import { SheenRing } from "@/components/ui/sheen-ring";
 import { signImageUrls } from "@/lib/images";
 import { tween } from "@/lib/motion";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, PartRisk } from "@/lib/types";
-import { cn, downloadCsv, fmtDate } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 
 interface Kpis {
   out_of_stock: number;
@@ -48,8 +39,6 @@ interface TopPart {
 }
 const RISK_LEVELS = ["out", "high", "medium", "low"] as const;
 const COLORS = { out: "#dc2626", high: "#f97316", medium: "#facc15", risk: "#f59e0b", ok: "#10b981" };
-
-const TICK = { fontSize: 12, fill: "var(--muted-foreground)" };
 
 const TOP_VIEW_KEY = "dlmi-top-parts-view";
 const TOP_COLUMNS: ColumnDef[] = [{ key: "name", label: "Part", type: "title" }];
@@ -135,14 +124,6 @@ function PartRow({ id, name, image, index, children }: { id: number; name: strin
 
 export default function DashboardPage() {
   const router = useRouter();
-  // Bars grow in when the data arrives, each series a beat after the one before. Off for "reduce motion".
-  const reduceMotion = useReducedMotion();
-  const grow = (step: number) => ({
-    isAnimationActive: !reduceMotion,
-    animationBegin: step * 180,
-    animationDuration: 900,
-    animationEasing: "ease-out" as const,
-  });
   const [kpi, setKpi] = useState<Kpis | null>(null);
   const [risk, setRisk] = useState<RiskCounts | null>(null);
   const [byMachine, setByMachine] = useState<ByMachine[]>([]);
@@ -185,11 +166,6 @@ export default function DashboardPage() {
     });
   }, []);
 
-  async function exportForecast() {
-    const { data } = await supabaseBrowser().from("part_risk").select("*").gt("events", 0).order("days_of_cover");
-    downloadCsv("dlmi-runout-forecast.csv", data ?? []);
-  }
-
   if (!kpi)
     return (
       <div className="flex justify-center py-20">
@@ -199,14 +175,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Dashboard"
-        actions={
-          <button className="btn-secondary" onClick={exportForecast}>
-            <Download className="size-4" /> Forecast CSV
-          </button>
-        }
-      />
+      <PageHeader title="Dashboard" />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card min-w-0 p-5">
@@ -238,22 +207,9 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* charts wait 250 ms before redrawing on resize (debounce), so sliding the sidebar doesn't redraw them every frame;
-          overflow-hidden clips them while they briefly keep the old width */}
       <div className="card min-w-0 overflow-hidden p-4">
         <h2 className="mb-4 section-title">Stock health by machine</h2>
-        <ResponsiveContainer width="100%" height={240} debounce={250}>
-          <BarChart data={byMachine} layout="vertical" margin={{ left: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--border)" />
-            <XAxis type="number" tick={TICK} stroke="var(--border)" />
-            <YAxis type="category" dataKey="machine" width={120} tick={TICK} stroke="var(--border)" />
-            <Tooltip cursor={{ fill: "var(--muted)" }} contentStyle={{ background: "var(--popover)", borderColor: "var(--border)", borderRadius: 10, fontSize: 12 }} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar {...grow(0)} dataKey="out_of_stock" name="Out" stackId="a" fill={COLORS.out} />
-            <Bar {...grow(1)} dataKey="at_risk" name="High risk" stackId="a" fill={COLORS.risk} />
-            <Bar {...grow(2)} dataKey="in_stock" name="OK" stackId="a" fill={COLORS.ok} />
-          </BarChart>
-        </ResponsiveContainer>
+        <MachineHealthChart data={byMachine} />
       </div>
 
       <section className="card p-4">

@@ -16,7 +16,6 @@ import {
   Users,
   X,
   CalendarRange,
-  MessageCircle,
   BookOpen,
   Settings,
   ShieldCheck,
@@ -26,6 +25,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
 import { NotificationBell } from "./NotificationBell";
 import { PasskeysModal } from "./PasskeysModal";
+import { QuickLog } from "./QuickLog";
 import { PageSearch, SidebarPanel, SidebarToggle, type SidebarEntry } from "./ui/sidebar-3";
 import { ThemeToggle } from "./ui/theme-toggle";
 import { SPRING, tween } from "@/lib/motion";
@@ -41,7 +41,6 @@ const PAGES: Record<string, Page> = {
   "/parts": { label: "Parts", icon: Boxes },
   "/count": { label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
   "/history": { label: "History", icon: History },
-  "/chat": { label: "Quick log", icon: MessageCircle },
   "/tasks": { label: "Restock", icon: ClipboardList },
   "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
   "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
@@ -53,7 +52,7 @@ const PAGES: Record<string, Page> = {
 const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Dashboard", icon: BarChart3, hrefs: ["/dashboard"] },
   { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/history"] },
-  { label: "My work", icon: SquareUser, hrefs: ["/chat", "/tasks"] },
+  { label: "My work", icon: SquareUser, hrefs: ["/tasks"] },
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
@@ -318,6 +317,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
         }}
       />
       <PasskeysModal open={bioOpen} onClose={() => setBioOpen(false)} />
+      <QuickLog />
     </div>
     </MotionConfig>
   );
