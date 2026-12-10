@@ -47,6 +47,8 @@ export default function LoginPage() {
   //  "button"   – browsers without passkey autofill get a fingerprint icon inside the Name field instead
   const [bio, setBio] = useState<"none" | "autofill" | "button">("none");
   const [bioBusy, setBioBusy] = useState(false);
+  // demo only: the GitHub / Google buttons aren't connected yet, so they just say so
+  const [soon, setSoon] = useState<"GitHub" | "Google" | null>(null);
   // after a password sign-in on a device with Face ID / fingerprint, offer once to set it up
   const [offerFor, setOfferFor] = useState<string | null>(null);
   const [enrolled, setEnrolled] = useState(false);
@@ -195,7 +197,7 @@ export default function LoginPage() {
 
   return (
     <main
-      className="grid min-h-dvh bg-white lg:grid-cols-[1.1fr_1fr]"
+      className="light grid min-h-dvh bg-white lg:grid-cols-[1.1fr_1fr]"
       style={
         {
           "--dl-blue": DL.blue,
@@ -274,11 +276,12 @@ export default function LoginPage() {
               </motion.h1>
 
               <motion.form {...rise(3)} onSubmit={onSubmit} className="mt-7 space-y-5">
-                <Field id="u" label="Name" icon={User}>
+                <Field icon={User}>
                   <input
                     id="u"
                     className={bio === "button" ? "dl-input pr-11" : "dl-input"}
-                    placeholder={bio === "autofill" ? "Name or fingerprint" : "Your name"}
+                    placeholder="Name"
+                    aria-label="Name"
                     // "webauthn" lets the browser offer saved passkeys in this field's suggestions
                     autoComplete="username webauthn"
                     autoCapitalize="none"
@@ -301,12 +304,13 @@ export default function LoginPage() {
                   )}
                 </Field>
 
-                <Field id="p" label="Password" icon={Lock}>
+                <Field icon={Lock}>
                   <input
                     id="p"
                     type={show ? "text" : "password"}
                     className="dl-input pr-11"
-                    placeholder="••••••••"
+                    placeholder="Password"
+                    aria-label="Password"
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -354,6 +358,30 @@ export default function LoginPage() {
                 </button>
               </motion.form>
 
+              <motion.div {...rise(4)} className="mt-5 space-y-3">
+                <div className="flex items-center gap-3 pb-2 text-sm text-slate-500">
+                  <span className="h-px flex-1 bg-slate-200" />
+                  or
+                  <span className="h-px flex-1 bg-slate-200" />
+                </div>
+                <OAuthButton
+                  label="Sign in with GitHub"
+                  icon={<GitHubMark />}
+                  className="border-[#24292f] bg-[#24292f] text-white hover:bg-[#32383f]"
+                  disabled={busy}
+                  onClick={() => setSoon("GitHub")}
+                />
+                <OAuthButton
+                  label="Sign in with Google"
+                  icon={<GoogleMark />}
+                  className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  disabled={busy}
+                  onClick={() => setSoon("Google")}
+                />
+                <p className="min-h-5 text-center text-sm text-slate-500" role="status">
+                  {soon && `${soon} sign-in is coming soon.`}
+                </p>
+              </motion.div>
             </>
           )}
         </div>
@@ -446,27 +474,60 @@ function BioOffer({
   );
 }
 
-function Field({
-  id,
+function Field({ icon: Icon, children }: { icon: typeof User; children: React.ReactNode }) {
+  return (
+    <div className="relative">
+      <Icon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
+      {children}
+    </div>
+  );
+}
+
+/** Logo on the left, text centred across the whole button. */
+function OAuthButton({
   label,
-  icon: Icon,
-  children,
+  icon,
+  className,
+  disabled,
+  onClick,
 }: {
-  id: string;
   label: string;
-  icon: typeof User;
-  children: React.ReactNode;
+  icon: React.ReactNode;
+  className: string;
+  disabled: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700">
-        {label}
-      </label>
-      <div className="relative">
-        <Icon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
-        {children}
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`relative flex h-12 w-full items-center justify-center rounded-xl border text-[15px] font-semibold transition-[background-color,transform] duration-150 focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+    >
+      <span className="absolute left-5 grid size-6 place-items-center" aria-hidden>
+        {icon}
+      </span>
+      {label}
+    </button>
+  );
+}
+
+function GitHubMark() {
+  return (
+    <svg viewBox="0 0 16 16" className="size-6 fill-current">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+    </svg>
+  );
+}
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" className="size-6">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   );
 }
 

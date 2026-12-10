@@ -65,7 +65,6 @@ export function PasskeysModal({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <Modal open={open} onClose={onClose} title="Biometric sign-in">
-      <p className="-mt-2 mb-4 text-sm text-muted-foreground">Sign in with your fingerprint or face.</p>
 
       {keys === null ? (
         <div className="flex justify-center py-6">

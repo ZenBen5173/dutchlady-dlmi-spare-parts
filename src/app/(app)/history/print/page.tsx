@@ -65,7 +65,7 @@ function Report() {
     from || to ? `${from ? fmtDate(from) : "start of records"} to ${to ? fmtDate(to) : "today"}` : rows?.length ? `${fmtDate(rows[0].created_at)} to ${fmtDate(rows[rows.length - 1].created_at)}` : "all records";
 
   return (
-    <div className="mx-auto max-w-4xl bg-white text-slate-900">
+    <div className="light mx-auto max-w-4xl bg-white text-slate-900">
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <Link href="/history" className="btn-secondary">
           <ArrowLeft className="size-4" /> Back

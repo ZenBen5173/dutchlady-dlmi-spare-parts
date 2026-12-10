@@ -46,7 +46,7 @@ export function Badge({
   size?: string;
 }) {
   return (
-    <BadgeRoot variant="outline" className={cn("text-[11px]", className)}>
+    <BadgeRoot variant="outline" className={cn("text-xs", className)}>
       {children}
     </BadgeRoot>
   );
@@ -54,7 +54,7 @@ export function Badge({
 
 export function StatusBadge({ status }: { status?: unknown }) {
   return (
-    <BadgeRoot variant={toneFor(status)} className="text-[11px]">
+    <BadgeRoot variant={toneFor(status)} className="text-xs">
       {label(status)}
     </BadgeRoot>
   );
@@ -62,7 +62,7 @@ export function StatusBadge({ status }: { status?: unknown }) {
 
 export function PriorityBadge({ priority }: { priority?: unknown }) {
   return (
-    <BadgeRoot variant={toneFor(priority)} className="text-[11px]">
+    <BadgeRoot variant={toneFor(priority)} className="text-xs">
       {label(priority)}
     </BadgeRoot>
   );
@@ -70,7 +70,7 @@ export function PriorityBadge({ priority }: { priority?: unknown }) {
 
 export function RoleBadge({ role }: { role?: unknown }) {
   return (
-    <BadgeRoot variant="outline" className="text-[11px]">
+    <BadgeRoot variant="outline" className="text-xs">
       {label(role)}
     </BadgeRoot>
   );
@@ -97,7 +97,7 @@ export function Avatar({
   return (
     <AvatarRoot className={cn("size-6", className)}>
       {src && <AvatarImage src={src} alt={name ?? ""} />}
-      <AvatarFallback className="text-[9px]">{initials || "?"}</AvatarFallback>
+      <AvatarFallback className="text-xs">{initials || "?"}</AvatarFallback>
     </AvatarRoot>
   );
 }

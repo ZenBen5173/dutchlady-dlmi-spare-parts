@@ -6,7 +6,7 @@ import { StatusChip } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { StockStatus } from "@/lib/types";
 import { downloadCsv, errMsg, fmtDate } from "@/lib/utils";
-import { Explain, Loading, PartCell, Pill, Table, daysFromToday, money, td } from "./common";
+import { Loading, PartCell, Pill, Table, daysFromToday, money, td } from "./common";
 
 export interface Suggestion {
   part_id: number;
@@ -87,11 +87,6 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
   if (!rows) return <Loading />;
   return (
     <div>
-      <Explain>
-        Parts at or below their reorder point. The reorder point covers demand during the supplier lead time plus a safety
-        buffer, and the lead time is stretched when holidays fall inside it. Order quantity covers lead time plus 60 days, capped
-        by shelf life.
-      </Explain>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={onlyUsed} onChange={(e) => setOnlyUsed(e.target.checked)} />
@@ -188,10 +183,6 @@ export function CombinedTab() {
   const cost = (list: Suggestion[]) => list.reduce((s, r) => s + (r.unit_price ?? 0) * r.suggested_order_qty, 0);
   return (
     <div>
-      <Explain>
-        Parts that need ordering, grouped by supplier, so one order and one shipping charge covers them. Parts from the same
-        supplier that will need ordering within 30 days are listed too, so they can ride on the same shipment.
-      </Explain>
       {groups.length === 0 && <div className="card p-8 text-center text-sm text-slate-500">No parts need ordering right now.</div>}
       <div className="space-y-4">
         {groups.map((g) => {

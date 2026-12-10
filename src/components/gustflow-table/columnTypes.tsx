@@ -48,8 +48,14 @@ export interface ColumnTypeEntry {
 
 // --- Helpers ---
 
+/** The text a cell stands for: a person's name, a file's name, a list joined — never "[object Object]". */
 function toString(v: unknown): string {
   if (v == null) return "";
+  if (Array.isArray(v)) return v.map(toString).filter(Boolean).join(", ");
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return String(o.name ?? o.title ?? o.label ?? o.value ?? "");
+  }
   return String(v);
 }
 
@@ -114,6 +120,8 @@ const PRIORITY_ORDER: Record<string, number> = {
 
 function getPersonName(value: unknown): string {
   if (value == null) return "";
+  // Several people: all their names, so a search or filter finds any of them.
+  if (Array.isArray(value)) return value.map(getPersonName).filter(Boolean).join(", ");
   if (typeof value === "string") return value;
   if (typeof value === "object" && "name" in (value as Record<string, unknown>)) {
     return String((value as Record<string, unknown>).name ?? "");
@@ -209,7 +217,7 @@ function PersonCell({ people }: { people: Person[] }) {
                   type="button"
                   aria-label={`Show all ${people.length} people`}
                   onClick={(e) => e.stopPropagation()}
-                  className="relative z-[1] grid size-6 place-items-center rounded-full bg-[var(--card)] text-[10px] font-medium text-[var(--muted-foreground)] ring-2 ring-[var(--background)] transition-[transform,color,background-color] duration-200 hover:-translate-y-0.5 hover:bg-[var(--muted)] hover:text-[var(--foreground)] data-[state=open]:-translate-y-0.5 data-[state=open]:text-[var(--foreground)]"
+                  className="relative z-[1] grid size-6 place-items-center rounded-full bg-[var(--card)] text-xs font-medium text-[var(--muted-foreground)] ring-2 ring-[var(--background)] transition-[transform,color,background-color] duration-200 hover:-translate-y-0.5 hover:bg-[var(--muted)] hover:text-[var(--foreground)] data-[state=open]:-translate-y-0.5 data-[state=open]:text-[var(--foreground)]"
                 >
                   +{rest.length}
                 </button>
@@ -219,7 +227,7 @@ function PersonCell({ people }: { people: Person[] }) {
                 className="w-56 p-1"
                 onClick={(e) => e.stopPropagation()}
               >
-                <p className="px-2 py-1.5 text-[10px] uppercase tracking-widest text-[var(--muted-foreground)]">
+                <p className="px-2 py-1.5 text-xs uppercase tracking-widest text-[var(--muted-foreground)]">
                   {people.length} people
                 </p>
                 {/* Everyone, not only the hidden ones — the faces in the row
@@ -235,7 +243,7 @@ function PersonCell({ people }: { people: Person[] }) {
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-medium">{person.name}</span>
                         {person.subtitle && (
-                          <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
+                          <span className="block truncate text-xs text-[var(--muted-foreground)]">
                             {person.subtitle}
                           </span>
                         )}
@@ -329,9 +337,10 @@ export function makeMatcher(
   if (numeric || dated) {
     const target = numeric ? Number(wanted) : new Date(wanted).getTime();
     if (!Number.isFinite(target)) return () => false;
+    // A blank cell is not 0, and not a date: it matches no comparison.
     const valueOf = numeric
-      ? (v: unknown) => Number(v)
-      : (v: unknown) => new Date(String(v)).getTime();
+      ? (v: unknown) => (v == null || v === "" ? NaN : Number(v))
+      : (v: unknown) => (v == null || v === "" ? NaN : new Date(String(v)).getTime());
 
     switch (op) {
       case "is":
@@ -348,8 +357,9 @@ export function makeMatcher(
 
   // Multi-value cells answer "contains" about their members, not their text —
   // otherwise "small" would match "small_task" and nothing else would behave.
+  const listed = type === "multi_select";
   const members = (v: unknown) =>
-    Array.isArray(v) ? v.map((x) => toString(x).toLowerCase()) : null;
+    Array.isArray(v) || (listed && v != null && v !== "") ? toValues(v).map((x) => x.toLowerCase()) : null;
   const text = (v: unknown) => toString(v).toLowerCase().trim();
 
   switch (op) {
@@ -558,10 +568,13 @@ function TextEditCell({
       defaultValue={toString(value)}
       autoFocus
       onBlur={(e) => {
+        // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
+        if (e.target.dataset.done) return;
         if (e.target.value !== toString(value)) onCommit(e.target.value);
         else onCancel();
       }}
       onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.dataset.done = "1";
         if (e.key === "Enter") onCommit(e.currentTarget.value);
         if (e.key === "Escape") onCancel();
       }}
@@ -826,10 +839,13 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         defaultValue={toString(value)}
         autoFocus
         onBlur={(e) => {
+        // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
+        if (e.target.dataset.done) return;
           if (e.target.value !== toString(value)) onCommit(e.target.value);
           else onCancel();
         }}
         onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === "Escape") e.currentTarget.dataset.done = "1";
           if (e.key === "Enter") onCommit(e.currentTarget.value);
           if (e.key === "Escape") onCancel();
         }}
@@ -864,12 +880,15 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         defaultValue={value != null ? String(value) : ""}
         autoFocus
         onBlur={(e) => {
+        // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
+        if (e.target.dataset.done) return;
           const num =
             e.target.value.trim() === "" ? null : Number(e.target.value);
           if (num !== value) onCommit(num);
           else onCancel();
         }}
         onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === "Escape") e.currentTarget.dataset.done = "1";
           if (e.key === "Enter") {
             const num =
               e.currentTarget.value.trim() === ""
@@ -1391,7 +1410,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       const raw = toString(value);
       if (!raw) return <span className="text-[var(--muted-foreground)]">—</span>;
       return (
-        <span className="font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
+        <span className="text-xs tabular-nums text-[var(--muted-foreground)]">
           {raw}
         </span>
       );

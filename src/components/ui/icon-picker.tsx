@@ -111,7 +111,7 @@ export function IconPicker({
       )}
 
       {!deferred.trim() && (
-        <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+        <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
           Search to reach all {iconNames.length}.
         </p>
       )}

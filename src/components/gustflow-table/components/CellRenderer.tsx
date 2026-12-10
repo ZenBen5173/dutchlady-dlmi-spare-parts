@@ -24,7 +24,7 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   if (column.type === "id" && column.idPrefix) {
     const raw = String(value ?? "");
     return (
-      <div className="truncate font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
+      <div className="truncate text-xs tabular-nums text-[var(--muted-foreground)]">
         {raw ? `${column.idPrefix}${raw}` : "—"}
       </div>
     );

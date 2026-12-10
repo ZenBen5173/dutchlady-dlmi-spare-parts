@@ -32,8 +32,10 @@ interface ToolbarProps {
    *  that triggers the consumer's CSV-download handler with the current
    *  filtered/sorted/visible row set. */
   onExportCsv?: () => void;
+  onExportXlsx?: () => void;
   /** Start (and open) a sort or a filter from nothing. */
   onOpenSort?: () => void;
+  sortRef?: React.Ref<HTMLButtonElement>;
   onOpenFilter?: () => void;
   hasSort?: boolean;
   hasFilters?: boolean;
@@ -60,7 +62,9 @@ export function Toolbar({
   columnOrder,
   setColumnOrder,
   onExportCsv,
+  onExportXlsx,
   onOpenSort,
+  sortRef,
   onOpenFilter,
   hasSort,
   hasFilters,
@@ -168,6 +172,7 @@ export function Toolbar({
             it is not shown at all. */}
         {onOpenSort && (
           <button
+            ref={sortRef}
             type="button"
             onClick={onOpenSort}
             title="Sort"
@@ -233,7 +238,7 @@ export function Toolbar({
         <TableMenu
           pageSize={pageSize}
           onPageSizeChange={onPageSizeChange}
-          onExportCsv={onExportCsv}
+          onExportCsv={onExportCsv}          onExportXlsx={onExportXlsx}
         />
       </div>
     </div>

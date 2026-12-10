@@ -8,7 +8,7 @@ import { PartImage, StatusChip, Toast } from "@/components/ui";
 import { MovementList } from "@/components/MovementList";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Movement, Part, PartRisk, RestockTask } from "@/lib/types";
-import { errMsg, fmtDate } from "@/lib/utils";
+import { cn, errMsg, fmtDate } from "@/lib/utils";
 import { TASK_LABEL } from "@/lib/tasks";
 
 interface Code {
@@ -128,61 +128,58 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
   const num = (v: string) => (v === "" ? null : Number(v));
 
   return (
-    <div className="space-y-4">
-      <Link href="/parts" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+    <div className="flex flex-col gap-4">
+      <Link href="/parts" className="inline-flex items-center gap-1 self-start text-sm text-slate-500 hover:text-slate-800">
         <ArrowLeft className="size-4" /> Parts
       </Link>
 
       <div className="card flex flex-col gap-4 p-4 sm:flex-row">
-        <PartImage path={part.image_path} className="size-32 sm:size-40" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusChip status={part.stock_status} />
-            {part.is_critical && <span className="chip bg-purple-100 text-purple-800 ring-purple-200">Critical</span>}
-            {part.is_food_contact && <span className="chip bg-sky-100 text-sky-800 ring-sky-200">Food contact</span>}
-            {part.category && <span className="chip bg-slate-100 text-slate-700 ring-slate-200">{part.category}</span>}
-          </div>
-          <h1 className="mt-2 text-xl font-bold">{part.description ?? "(no description)"}</h1>
-          <div className="font-mono text-sm text-slate-500">{part.code}</div>
-          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
-            <Info k="Bin" v={part.bin} />
-            <Info k="Machine" v={machineName(part.machine_id)} />
-            <Info k="Station" v={stationName(part.station_id)} />
-            <Info k="Maker" v={part.brand} />
-            <Info k="Standard" v={part.standard} />
-            <Info k="Size" v={part.size} />
+        <div className="flex min-w-0 flex-1 gap-4">
+          <PartImage path={part.image_path} className="size-24 sm:size-40" />
+          <div className="min-w-0 flex-1">
+            <h1 className="page-title [overflow-wrap:anywhere]">{part.description ?? "(no description)"}</h1>
+            <div className="text-sm text-muted-foreground">{part.code}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <StatusChip status={part.stock_status} />
+              {part.is_critical && <span className="chip bg-purple-100 text-purple-800 ring-purple-200">Critical</span>}
+              {part.is_food_contact && <span className="chip bg-sky-100 text-sky-800 ring-sky-200">Food contact</span>}
+              {part.category && <span className="chip bg-slate-100 text-slate-700 ring-slate-200">{part.category}</span>}
+            </div>
+            <Facts part={part} machine={machineName(part.machine_id)} station={stationName(part.station_id)} className="mt-4 max-sm:hidden" />
           </div>
         </div>
         <div className="flex flex-col items-stretch gap-2 sm:w-48">
-          <div className="rounded-xl bg-slate-50 p-3 text-center">
-            <div className="text-xs text-slate-500 uppercase">On hand</div>
-            <div className="text-4xl font-bold tabular-nums">{part.qty_unknown ? "?" : part.qty_on_hand}</div>
-            {part.qty_unknown && <div className="text-xs text-slate-500">Blank in Excel — needs a stock count</div>}
-            <div className="text-xs text-slate-500">{part.unit}</div>
+          <div className="flex items-baseline justify-between gap-2 rounded-xl bg-muted px-4 py-3 sm:flex-col sm:items-center sm:justify-center sm:gap-0">
+            <span className="text-sm text-muted-foreground">On hand</span>
+            <span className="text-3xl font-semibold tabular-nums">
+              {part.qty_unknown ? "?" : part.qty_on_hand} <span className="text-sm font-normal text-muted-foreground">{part.unit}</span>
+            </span>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button className="btn-primary" disabled={part.qty_on_hand <= 0 || part.qty_unknown} onClick={() => setModal("take")}>
+            <button className="btn-primary max-sm:h-11" disabled={part.qty_on_hand <= 0 || part.qty_unknown} onClick={() => setModal("take")}>
               <Minus className="size-4" /> Take
             </button>
-            <button className="btn-secondary" onClick={() => setModal("return")}>
+            <button className="btn-secondary max-sm:h-11" onClick={() => setModal("return")}>
               <Plus className="size-4" /> Return
             </button>
           </div>
           {task ? (
-            <Link href="/tasks" className="rounded-xl bg-amber-50 p-2 text-center text-xs text-amber-800">
-              Restock task: <b>{TASK_LABEL[task.status]}</b>
+            <Link href="/tasks" className="rounded-lg bg-amber-50 p-2.5 text-center text-sm text-amber-800">
+              Restock task: <b className="font-semibold">{TASK_LABEL[task.status]}</b>
             </Link>
           ) : (
-            <button className="btn-secondary" onClick={flag}>
+            <button className="btn-secondary max-sm:h-11" onClick={flag}>
               <Flag className="size-4" /> Needs restock
             </button>
           )}
         </div>
+        <Facts part={part} machine={machineName(part.machine_id)} station={stationName(part.station_id)} className="border-t border-border pt-4 sm:hidden" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      {/* on a phone these stack with the history, and the long settings form comes last */}
+      <div className="contents lg:grid lg:grid-cols-3 lg:gap-4">
         <div className="card p-4">
-          <h2 className="mb-3 font-semibold">Usage & prediction</h2>
+          <h2 className="mb-3 section-title">Usage & prediction</h2>
           {risk && risk.events > 0 ? (
             <dl className="space-y-1.5 text-sm">
               <Row k="Withdrawals logged" v={`${risk.events} (${risk.total_out} ${part.unit})`} />
@@ -195,17 +192,17 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
               <Row k="Risk" v={<span className="font-semibold capitalize">{risk.risk_level}</span>} />
             </dl>
           ) : (
-            <p className="text-sm text-slate-500">No withdrawals logged yet. A prediction appears once the part has been used.</p>
+            <p className="text-sm text-slate-500">No withdrawals logged yet.</p>
           )}
           <Equivalents partId={partId} sourcing={part.sourcing} />
         </div>
 
         <div className="card p-4">
-          <h2 className="mb-3 font-semibold">Codes this part goes by</h2>
+          <h2 className="mb-3 section-title">Codes</h2>
           <ul className="mb-3 space-y-1.5">
             {codes.map((c) => (
               <li key={c.id} className="flex items-center gap-2 text-sm">
-                <span className="font-mono">{c.code}</span>
+                <span className="tabular-nums">{c.code}</span>
                 <span className="chip bg-slate-100 text-slate-600 ring-slate-200">{c.code_type}</span>
                 {editable && c.code !== part.code && (
                   <button className="ml-auto text-slate-400 hover:text-red-600" onClick={() => removeCode(c.id)} aria-label="Remove code">
@@ -219,11 +216,11 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
             <div className="flex gap-2">
               <input
                 className="input"
-                placeholder="Add maker / supplier code"
+                placeholder="Add a code"
                 value={newCode.code}
                 onChange={(e) => setNewCode({ ...newCode, code: e.target.value })}
               />
-              <select className="input w-28" value={newCode.code_type} onChange={(e) => setNewCode({ ...newCode, code_type: e.target.value })}>
+              <select className="input w-28 shrink-0" value={newCode.code_type} onChange={(e) => setNewCode({ ...newCode, code_type: e.target.value })}>
                 <option value="maker">maker</option>
                 <option value="supplier">supplier</option>
                 <option value="sap">SAP</option>
@@ -236,8 +233,8 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
           )}
         </div>
 
-        <div className="card p-4">
-          <h2 className="mb-3 font-semibold">Settings</h2>
+        <div className="card p-4 max-lg:order-last">
+          <h2 className="mb-3 section-title">Settings</h2>
           <fieldset disabled={!editable} className="grid grid-cols-2 gap-3">
             <Field label="Alert threshold">
               <input className="input" type="number" value={form.threshold ?? ""} onChange={(e) => setForm({ ...form, threshold: Number(e.target.value) })} />
@@ -322,7 +319,7 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
       </div>
 
       <div className="card p-4">
-        <h2 className="mb-3 font-semibold">Activity history</h2>
+        <h2 className="mb-3 section-title">History</h2>
         <MovementList moves={moves} hidePart />
       </div>
 
@@ -338,12 +335,24 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
   );
 }
 
-function Info({ k, v }: { k: string; v: React.ReactNode }) {
+function Facts({ part, machine, station, className }: { part: Part; machine: string; station: string; className?: string }) {
+  const facts: [string, string | null][] = [
+    ["Bin", part.bin],
+    ["Machine", machine],
+    ["Station", station],
+    ["Maker", part.brand],
+    ["Standard", part.standard],
+    ["Size", part.size],
+  ];
   return (
-    <div className="min-w-0">
-      <span className="text-slate-500">{k}: </span>
-      <span className="font-medium">{v ?? "—"}</span>
-    </div>
+    <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3", className)}>
+      {facts.map(([k, v]) => (
+        <div key={k} className="min-w-0">
+          <dt className="text-xs text-muted-foreground">{k}</dt>
+          <dd className="font-medium [overflow-wrap:anywhere]">{v || "—"}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
@@ -386,14 +395,14 @@ function Equivalents({ partId, sourcing }: { partId: number; sourcing: string })
       {sourcing === "oem_only" ? (
         <p className="mb-2 text-xs text-red-700">This part is marked OEM only. Do not substitute without engineering approval.</p>
       ) : (
-        <p className="mb-2 text-xs text-slate-500">Same standard or same type and size. Check before fitting.</p>
+        <p className="mb-2 text-xs text-slate-500">Check before fitting.</p>
       )}
       <ul className="space-y-1 text-sm">
         {rows.map((r) => (
           <li key={r.part_id} className="flex items-center gap-2">
             <Link href={`/parts/${r.part_id}`} className="min-w-0 flex-1 hover:underline">
               <span className="line-clamp-1">{r.description}</span>
-              <span className="block truncate font-mono text-xs text-slate-500">
+              <span className="block truncate text-xs text-slate-500">
                 {r.code} · {r.match}
               </span>
             </Link>

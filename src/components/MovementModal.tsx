@@ -95,7 +95,7 @@ export function MovementModal({
             onClick={() => setType(t)}
             className={cn(
               "rounded-lg py-2 text-sm font-semibold",
-              type === t ? "bg-white shadow-sm" : "text-slate-500",
+              type === t ? "bg-card shadow-sm" : "text-slate-500",
             )}
           >
             {t === "take" ? "Take out (−)" : "Return (+)"}
@@ -111,7 +111,7 @@ export function MovementModal({
             <div key={p.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{p.description ?? p.code}</div>
-                <div className="font-mono text-xs text-slate-500">{p.code}</div>
+                <div className="text-xs text-slate-500">{p.code}</div>
                 <div className={cn("text-xs", after < 0 ? "text-red-600" : "text-slate-500")}>
                   {p.qty_on_hand} → <b>{after}</b> {p.unit}
                 </div>

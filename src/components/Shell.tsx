@@ -1,89 +1,113 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Fingerprint,
   BarChart3,
-  Bell,
   Boxes,
   ClipboardCheck,
   ClipboardList,
+  Eye,
   History,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ShieldAlert,
   Truck,
   Users,
-  Clock,
   X,
   CalendarRange,
   MessageCircle,
   BookOpen,
   Settings,
-  FlaskConical,
+  ShieldCheck,
+  SquareUser,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
+import { NotificationBell } from "./NotificationBell";
 import { PasskeysModal } from "./PasskeysModal";
-import { SPRING } from "@/lib/motion";
+import { PageSearch, SidebarPanel, SidebarToggle, type SidebarEntry } from "./ui/sidebar-3";
+import { ThemeToggle } from "./ui/theme-toggle";
+import { SPRING, tween } from "@/lib/motion";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type NavItem = { href: string; label: string; icon: React.ElementType; roles?: Role[]; badge?: "pending" | "tasks" };
+type Page = { label: string; icon: React.ElementType; roles?: Role[] };
 
-const NAV: NavItem[] = [
-  { href: "/parts", label: "Parts", icon: Boxes },
-  { href: "/pending", label: "My logs", icon: Clock, badge: "pending" },
-  { href: "/tasks", label: "Restock", icon: ClipboardList, badge: "tasks" },
-  { href: "/chat", label: "Quick log (chat)", icon: MessageCircle },
-  { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
-  { href: "/planning", label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
-  { href: "/history", label: "History", icon: History },
-  { href: "/procedures", label: "Procedures", icon: BookOpen },
-  { href: "/count", label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
-  { href: "/admin/suppliers", label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
-  { href: "/admin/issues", label: "Data issues", icon: ShieldAlert, roles: ["admin"] },
-  { href: "/admin/users", label: "Users", icon: Users, roles: ["admin"] },
-  { href: "/admin/settings", label: "Settings", icon: Settings, roles: ["admin"] },
+const PAGES: Record<string, Page> = {
+  "/dashboard": { label: "Dashboard", icon: BarChart3 },
+  "/parts": { label: "Parts", icon: Boxes },
+  "/count": { label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
+  "/history": { label: "History", icon: History },
+  "/chat": { label: "Quick log", icon: MessageCircle },
+  "/tasks": { label: "Restock", icon: ClipboardList },
+  "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
+  "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
+  "/procedures": { label: "Procedures", icon: BookOpen },
+  "/admin/users": { label: "Users", icon: Users, roles: ["admin"] },
+  "/admin/settings": { label: "Settings", icon: Settings, roles: ["admin"] },
+};
+/** The menu, top to bottom. A group with one page left for the signed-in role shows as that page. */
+const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
+  { label: "Dashboard", icon: BarChart3, hrefs: ["/dashboard"] },
+  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/history"] },
+  { label: "My work", icon: SquareUser, hrefs: ["/chat", "/tasks"] },
+  { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
+  { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
+  { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
-const MOBILE_TABS = ["/parts", "/pending", "/tasks", "/dashboard"];
+const MOBILE_TABS = ["/parts", "/history", "/tasks", "/dashboard"];
+
+const LOGO = (
+  <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+    <Boxes className="size-5" />
+  </span>
+);
 
 export function Shell({ children, initialCollapsed = false }: { children: React.ReactNode; initialCollapsed?: boolean }) {
-  const { profile } = useApp();
+  const { profile, ownRole, viewAs } = useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
   const [pending, setPending] = useState(0);
   const [openTasks, setOpenTasks] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
-  // remembered in a cookie, so the server draws the sidebar at the right width and it doesn't jump on load
-  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [bioOpen, setBioOpen] = useState(false);
+  // remembered in a cookie, so the server already draws the menu hidden or shown and it doesn't jump on load
+  const [hidden, setHidden] = useState(initialCollapsed);
   const toggleSidebar = useCallback(() => {
-    setCollapsed((c) => {
-      document.cookie = `${SIDEBAR_COOKIE}=${c ? 0 : 1}; path=/; max-age=31536000; samesite=lax`;
-      return !c;
-    });
-  }, []);
+    document.cookie = `${SIDEBAR_COOKIE}=${hidden ? 0 : 1}; path=/; max-age=31536000; samesite=lax`;
+    setHidden(!hidden);
+  }, [hidden]);
 
-  // Ctrl/Cmd + B toggles the sidebar, as in most editors
+  // Ctrl/Cmd + B shows or hides the menu, Ctrl/Cmd + K searches the pages
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        toggleSidebar();
-      }
+      if (!e.metaKey && !e.ctrlKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== "b" && key !== "k") return;
+      e.preventDefault();
+      if (key === "b") toggleSidebar();
+      else setSearchOpen((o) => !o);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSidebar]);
-  const [demo, setDemo] = useState<{ loaded_at: string | null; movements: number } | null>(null);
 
-  const items = NAV.filter((n) => !n.roles || n.roles.includes(profile.role));
+  const counts: Record<string, number> = useMemo(() => ({ "/history": pending, "/tasks": openTasks }), [pending, openTasks]);
+  const entries = useMemo<SidebarEntry[]>(
+    () =>
+      MENU.flatMap((g): SidebarEntry[] => {
+        const pages = g.hrefs
+          .filter((h) => !PAGES[h].roles || PAGES[h].roles.includes(profile.role))
+          .map((h) => ({ href: h, label: PAGES[h].label, icon: PAGES[h].icon, count: counts[h] }));
+        return pages.length > 1 ? [{ id: g.label, label: g.label, icon: g.icon, pages }] : pages;
+      }),
+    [profile.role, counts],
+  );
 
   useEffect(() => {
     const sb = supabaseBrowser();
@@ -121,12 +145,11 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
   }, [pathname]);
 
   useEffect(() => {
-    supabaseBrowser()
-      .rpc("demo_status")
-      .then(({ data }) => setDemo(data));
-  }, [pathname]);
-
-  const badgeFor = (b?: NavItem["badge"]) => (b === "pending" ? pending : b === "tasks" ? openTasks : 0);
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   async function signOut() {
     await supabaseBrowser().auth.signOut();
@@ -136,237 +159,166 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
+  const panel = (headerButton: React.ReactNode) => (
+    <SidebarPanel
+      name="DLMI Spare Parts"
+      logo={LOGO}
+      headerButton={headerButton}
+      entries={entries}
+      isActive={isActive}
+      onNavigate={() => setMenuOpen(false)}
+      onSearch={() => {
+        setMenuOpen(false);
+        setSearchOpen(true);
+      }}
+      account={{
+        name: profile.full_name,
+        viewAs:
+          ownRole === "admin"
+            ? {
+                value: profile.role,
+                options: (Object.keys(ROLE_LABEL) as Role[]).map((r) => ({ value: r, label: ROLE_LABEL[r] })),
+                onPick: (r) => {
+                  viewAs(r as Role);
+                  setMenuOpen(false);
+                  // a page this role cannot open would only say so
+                  const page = Object.keys(PAGES).find((h) => isActive(h));
+                  if (page && PAGES[page].roles && !PAGES[page].roles.includes(r as Role)) router.push("/dashboard");
+                },
+              }
+            : undefined,
+        detail: `@${profile.username} · ${ROLE_LABEL[profile.role]}`,
+        actions: [
+          { label: "Biometric sign-in", icon: Fingerprint, onClick: () => { setMenuOpen(false); setBioOpen(true); } },
+          { label: "Sign out", icon: LogOut, onClick: signOut },
+        ],
+      }}
+    />
+  );
+
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-dvh md:flex">
-      {/* Desktop sidebar */}
-      {/* Only the width animates. Icons sit at the same x in both states and labels fade instead of mounting and
-          unmounting, so nothing jumps while the sidebar slides. */}
+      {/* Desktop menu: the rail closes to nothing while its inner column keeps its width, so it slides out of view */}
       <aside
+        inert={hidden}
         className={cn(
-          "no-print sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-[var(--slate-3)] md:flex",
-          "transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-          collapsed ? "w-16" : "w-60",
+          "no-print sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-border bg-[var(--slate-3)] md:block dark:bg-[var(--slate-2)]",
+          "transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+          hidden ? "w-0" : "w-64 border-r",
         )}
       >
-        <div className="flex items-center gap-2 px-3.5 py-5">
-          {/* collapsed, the logo doubles as the expand button and shows the panel icon on hover */}
-          <button
-            onClick={collapsed ? toggleSidebar : undefined}
-            tabIndex={collapsed ? 0 : -1}
-            aria-label={collapsed ? "Expand sidebar" : undefined}
-            title={collapsed ? "Expand sidebar (Ctrl/⌘ B)" : undefined}
-            className={cn(
-              "group/logo relative grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs",
-              !collapsed && "cursor-default",
-            )}
-          >
-            <Boxes className={cn("size-5 transition-opacity duration-150", collapsed && "group-hover/logo:opacity-0")} />
-            <PanelLeftOpen
-              className={cn(
-                "absolute size-4.5 opacity-0 transition-opacity duration-150",
-                collapsed && "group-hover/logo:opacity-100",
-              )}
-            />
-          </button>
-          <div className={cn("min-w-0 flex-1 leading-tight whitespace-nowrap", fade(collapsed))}>
-            <div className="truncate font-display font-semibold tracking-tight">DLMI Spare Parts</div>
-            <div className="truncate text-xs text-slate-500">Engineering store</div>
-          </div>
-          <button
-            onClick={toggleSidebar}
-            tabIndex={collapsed ? -1 : 0}
-            className={cn(
-              "shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-[var(--slate-4)] hover:text-foreground",
-              fade(collapsed),
-            )}
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar (Ctrl/⌘ B)"
-          >
-            <PanelLeftClose className="size-4.5" />
-          </button>
-        </div>
-        <nav className="flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto px-2">
-          {items.map((n) => (
-            <NavLink key={n.href} item={n} active={isActive(n.href)} badge={badgeFor(n.badge)} collapsed={collapsed} />
-          ))}
-        </nav>
-        <UserBox onSignOut={signOut} collapsed={collapsed} />
+        <div className="flex h-full w-64 flex-col">{panel(<SidebarToggle shown onToggle={toggleSidebar} />)}</div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
-        <header className="no-print sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-background/80 px-4 py-3 backdrop-blur">
+        <header className="no-print sticky top-0 z-30 flex h-15 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur">
           <button className="rounded-lg p-1.5 hover:bg-slate-100 md:hidden" onClick={() => setMenuOpen(true)} aria-label="Menu">
             <Menu className="size-5" />
           </button>
+          {hidden && (
+            <motion.div initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={tween("base")} className="hidden items-center gap-2 md:flex">
+              <SidebarToggle shown={false} onToggle={toggleSidebar} />
+              <span className="font-display font-semibold tracking-tight">DLMI Spare Parts</span>
+            </motion.div>
+          )}
           <div className="font-semibold md:hidden">DLMI Spare Parts</div>
           <div className="flex-1" />
-          <span className="hidden text-sm text-slate-500 sm:inline">
-            {profile.full_name} · {ROLE_LABEL[profile.role]}
-          </span>
-          <Link href="/notifications" className="relative rounded-lg p-2 hover:bg-slate-100" aria-label="Notifications">
-            <Bell className="size-5" />
-            {unread > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                {unread > 99 ? "99+" : unread}
-              </span>
-            )}
-          </Link>
+          {profile.role !== ownRole && (
+            <button
+              type="button"
+              onClick={() => viewAs(ownRole)}
+              title="Back to my own view"
+              className="flex h-9 items-center gap-1.5 rounded-lg bg-primary/10 px-3 text-sm font-medium text-[var(--indigo-11)] transition-colors hover:bg-primary/20"
+            >
+              <Eye className="size-4" />
+              <span className="max-sm:sr-only">Viewing as</span> {ROLE_LABEL[profile.role]}
+              <X className="size-4" />
+            </button>
+          )}
+          {/* the audit report is always light */}
+          {pathname !== "/history/print" && <ThemeToggle />}
+          <NotificationBell count={unread} />
         </header>
 
-        {demo?.loaded_at && (
-          <div className="no-print flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
-            <FlaskConical className="size-3.5 shrink-0" />
-            <span>
-              Demo mode: {demo.movements} simulated movements, placeholder suppliers and estimated prices are mixed in so the
-              forecasts have history to work with.
-            </span>
-            {profile.role === "admin" && (
-              <Link href="/admin/settings" className="ml-auto shrink-0 font-semibold underline">
-                Manage
-              </Link>
-            )}
-          </div>
-        )}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 md:pb-10">{children}</main>
       </div>
 
       {/* Mobile bottom tabs */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
         {MOBILE_TABS.map((href) => {
-          const n = NAV.find((x) => x.href === href)!;
-          const b = badgeFor(n.badge);
+          const n = PAGES[href];
+          const b = counts[href] ?? 0;
           return (
             <Link
               key={href}
-              href={href}
+              // unfinished logs open first: that is what the red number on this tab counts
+              href={href === "/history" && b > 0 ? "/history?tab=mine" : href}
               className={cn(
-                "relative flex flex-col items-center gap-0.5 py-2 text-[11px]",
+                "relative flex flex-col items-center gap-0.5 py-2 text-xs",
                 isActive(href) ? "text-brand-600" : "text-slate-500",
               )}
             >
               <n.icon className="size-5" />
               {n.label}
               {b > 0 && (
-                <span className="absolute top-1 right-[calc(50%-18px)] rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">
+                <span className="absolute top-1 right-[calc(50%-18px)] rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
                   {b}
                 </span>
               )}
             </Link>
           );
         })}
-        <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-slate-500">
+        <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-xs text-slate-500">
           <Menu className="size-5" />
           More
         </button>
       </nav>
 
-      {/* Mobile drawer */}
-      {menuOpen && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white shadow-xl">
-            <div className="flex items-center justify-between px-4 py-4">
-              <span className="font-bold">Menu</span>
-              <button onClick={() => setMenuOpen(false)} className="rounded-lg p-1.5 hover:bg-slate-100" aria-label="Close">
-                <X className="size-5" />
-              </button>
-            </div>
-            <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-              {items.map((n) => (
-                <NavLink key={n.href} item={n} active={isActive(n.href)} badge={badgeFor(n.badge)} />
-              ))}
-            </nav>
-            <UserBox onSignOut={signOut} />
+      {/* Phone menu: slides over a dimmed page */}
+      <AnimatePresence>
+        {menuOpen && (
+          <div key="drawer" className="fixed inset-0 z-40 md:hidden">
+            <motion.div
+              className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={tween("fast")}
+              onClick={() => setMenuOpen(false)}
+            />
+            <motion.div
+              role="dialog"
+              aria-modal
+              aria-label="Menu"
+              className="absolute inset-y-0 left-0 flex w-[min(18rem,86vw)] flex-col bg-[var(--slate-3)] shadow-xl dark:bg-[var(--slate-2)]"
+              initial={{ x: "-105%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-105%", transition: tween("fast") }}
+              transition={SPRING.soft}
+            >
+              {panel(
+                <button onClick={() => setMenuOpen(false)} className="grid size-8 place-items-center rounded-md hover:bg-[var(--slate-5)]" aria-label="Close">
+                  <X className="size-5" />
+                </button>,
+              )}
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
+
+      <PageSearch
+        open={searchOpen}
+        entries={entries}
+        onClose={() => setSearchOpen(false)}
+        onGo={(href) => {
+          setSearchOpen(false);
+          router.push(href);
+        }}
+      />
+      <PasskeysModal open={bioOpen} onClose={() => setBioOpen(false)} />
     </div>
-  );
-}
-
-/** Labels fade out quickly when collapsing and fade in a little late when expanding, once there is room for them. */
-function fade(hidden: boolean) {
-  return cn(
-    "transition-opacity motion-reduce:transition-none",
-    hidden ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-100 duration-200",
-  );
-}
-
-function NavLink({ item, active, badge, collapsed = false }: { item: NavItem; active: boolean; badge: number; collapsed?: boolean }) {
-  return (
-    <Link
-      href={item.href}
-      title={collapsed ? item.label : undefined}
-      aria-label={collapsed ? item.label : undefined}
-      className={cn(
-        // px-[15px] inside the nav's px-2 puts the icon at the centre of the 64 px rail, in both states
-        "group relative flex items-center gap-3 rounded-lg px-[15px] py-2 text-sm whitespace-nowrap transition-colors",
-        active ? "font-medium text-foreground" : "text-muted-foreground hover:bg-[var(--slate-4)] hover:text-foreground",
-      )}
-    >
-      {/* the active highlight slides between items, as in the library's Sidebar 2.0 */}
-      {active && (
-        <motion.span
-          layoutId="nav-active"
-          transition={SPRING.default}
-          className="absolute inset-0 rounded-lg bg-card shadow-xs ring-1 ring-border"
-        />
-      )}
-      <item.icon className={cn("relative size-4.5 shrink-0 transition-transform duration-200 group-hover:scale-110", active && "text-primary")} />
-      <span className={cn("relative flex-1 truncate", fade(collapsed))}>{item.label}</span>
-      {badge > 0 && (
-        <>
-          <span className={cn("relative rounded-full bg-[var(--red-9)] px-1.5 text-[11px] font-semibold text-white tabular-nums", fade(collapsed))}>
-            {badge}
-          </span>
-          <span
-            className={cn(
-              "absolute top-1.5 left-[30px] size-2 rounded-full bg-[var(--red-9)] ring-2 ring-[var(--slate-3)] transition-opacity",
-              collapsed ? "opacity-100 delay-150 duration-200" : "opacity-0 duration-100",
-            )}
-          />
-        </>
-      )}
-    </Link>
-  );
-}
-
-function UserBox({ onSignOut, collapsed = false }: { onSignOut: () => void; collapsed?: boolean }) {
-  const { profile } = useApp();
-  const [bio, setBio] = useState(false);
-  return (
-    <div className="space-y-1 border-t border-border px-2 py-3 whitespace-nowrap">
-      <div className="flex items-center gap-3 px-[11px] py-1" title={collapsed ? `${profile.full_name} · ${ROLE_LABEL[profile.role]}` : undefined}>
-        <div className="grid size-[26px] shrink-0 place-items-center rounded-full bg-card text-xs font-semibold ring-1 ring-border">
-          {profile.full_name.trim().charAt(0).toUpperCase()}
-        </div>
-        <div className={cn("min-w-0 flex-1 text-sm leading-tight", fade(collapsed))}>
-          <div className="truncate font-semibold">{profile.full_name}</div>
-          <div className="truncate text-xs text-slate-500">
-            @{profile.username} · {ROLE_LABEL[profile.role]}
-          </div>
-        </div>
-      </div>
-      <button
-        onClick={() => setBio(true)}
-        title={collapsed ? "Biometric sign-in" : undefined}
-        aria-label="Biometric sign-in"
-        className="flex w-full items-center gap-3 rounded-lg px-[15px] py-2 text-sm text-muted-foreground transition-colors hover:bg-[var(--slate-4)] hover:text-foreground"
-      >
-        <Fingerprint className="size-4.5 shrink-0" />
-        <span className={fade(collapsed)}>Biometric sign-in</span>
-      </button>
-      <PasskeysModal open={bio} onClose={() => setBio(false)} />
-      <button
-        onClick={onSignOut}
-        title={collapsed ? "Sign out" : undefined}
-        aria-label="Sign out"
-        className="flex w-full items-center gap-3 rounded-lg px-[15px] py-2 text-sm text-muted-foreground transition-colors hover:bg-[var(--slate-4)] hover:text-foreground"
-      >
-        <LogOut className="size-4.5 shrink-0" />
-        <span className={fade(collapsed)}>Sign out</span>
-      </button>
-    </div>
+    </MotionConfig>
   );
 }

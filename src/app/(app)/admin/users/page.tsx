@@ -42,7 +42,6 @@ export default function UsersPage() {
     <div>
       <PageHeader
         title="Users"
-        subtitle="Each person signs in with their own name and password"
         actions={
           <button className="btn-primary" onClick={() => setAdding(true)}>
             <UserPlus className="size-4" /> Add user
@@ -52,7 +51,7 @@ export default function UsersPage() {
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[560px] text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
+            <tr className="table-head">
               <th className="px-4 py-2">Name</th>
               <th className="px-2 py-2">Sign-in name</th>
               <th className="px-2 py-2">Role</th>
@@ -65,7 +64,7 @@ export default function UsersPage() {
             {users.map((u) => (
               <tr key={u.id} className={cn("border-b border-slate-100 last:border-0", !u.active && "opacity-50")}>
                 <td className="px-4 py-2 font-medium">{u.full_name}</td>
-                <td className="px-2 py-2 font-mono text-xs">{u.username}</td>
+                <td className="px-2 py-2 text-xs">{u.username}</td>
                 <td className="px-2 py-2">
                   <select
                     className="rounded-lg border border-slate-300 px-2 py-1"

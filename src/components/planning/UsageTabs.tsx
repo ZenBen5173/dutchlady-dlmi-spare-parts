@@ -4,7 +4,7 @@ import { Download, PackagePlus, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { downloadCsv, errMsg, fmtDate } from "@/lib/utils";
-import { Explain, Loading, PartCell, Pill, Table, daysFromToday, money, td } from "./common";
+import { Loading, PartCell, Pill, Table, daysFromToday, money, td } from "./common";
 
 interface Cycle {
   part_id: number;
@@ -37,10 +37,6 @@ export function WearTab() {
   if (!rows) return <Loading />;
   return (
     <div>
-      <Explain>
-        Parts that are replaced on a regular rhythm (at least 3 replacements, gaps that vary by less than 45%). The next
-        replacement is predicted from the average gap, and the order-by date leaves the supplier lead time plus a week.
-      </Explain>
       <Table head={["Part", "Where", "Every", "Last replaced", "Next due", "Order by", "Stock"]} empty={rows.length === 0}>
         {rows.map((r) => {
           const due = daysFromToday(r.next_due)!;
@@ -156,8 +152,7 @@ export function KitsTab({ toast }: { toast: (m: string, ok?: boolean) => void })
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="mb-1 font-semibold">Kits</h3>
-        <Explain>Sets of parts that are taken together. A kit is ready only when every part in it is in stock.</Explain>
+        <h3 className="mb-3 section-title">Kits</h3>
         <div className="grid gap-3 md:grid-cols-2">
           {kits.map((k) => {
             const short = k.kit_parts.filter((x) => x.parts.qty_unknown || x.parts.qty_on_hand < x.qty);
@@ -196,8 +191,7 @@ export function KitsTab({ toast }: { toast: (m: string, ok?: boolean) => void })
         </div>
       </div>
       <div>
-        <h3 className="mb-1 font-semibold">Parts often replaced together</h3>
-        <Explain>Found from history: two parts taken on the same day for the same machine, in at least 60% of the times either was used.</Explain>
+        <h3 className="mb-3 section-title">Parts often replaced together</h3>
         <Table head={["Part A", "Part B", "Together", "How often", ""]} empty={pairs.length === 0}>
           {pairs.map((p) => (
             <tr key={`${p.part_a}-${p.part_b}`}>
@@ -260,10 +254,6 @@ export function DeadStockTab() {
   const total = (rows ?? []).reduce((s, r) => s + Number(r.value_tied_up), 0);
   return (
     <div>
-      <Explain>
-        Parts on the shelf that nobody has taken in a long time, or ever. Money is tied up in them; consider returning, selling
-        or writing them off, especially for machines no longer in use. Values use estimated prices where real ones are missing.
-      </Explain>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <select className="input w-auto" value={days} onChange={(e) => setDays(Number(e.target.value))}>
           <option value={180}>Not used for 6 months</option>

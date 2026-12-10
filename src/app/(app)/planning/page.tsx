@@ -29,7 +29,7 @@ function Planning() {
 
   return (
     <div>
-      <PageHeader title="Planning" subtitle="Order before parts run out, and be ready for every service" />
+      <PageHeader title="Planning" />
       <div className="-mx-4 mb-4 overflow-x-auto px-4">
         <div className="flex w-max gap-1 rounded-xl bg-slate-100 p-1">
           {TABS.map((t) => (
@@ -38,7 +38,7 @@ function Planning() {
               onClick={() => router.replace(`/planning?tab=${t.key}`, { scroll: false })}
               className={cn(
                 "rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap",
-                tab === t.key ? "bg-white text-brand-700 shadow-sm" : "text-slate-600 hover:text-slate-900",
+                tab === t.key ? "bg-card text-brand-700 shadow-sm" : "text-slate-600 hover:text-slate-900",
               )}
             >
               {t.label}

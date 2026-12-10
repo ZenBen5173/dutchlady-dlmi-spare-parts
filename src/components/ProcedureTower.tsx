@@ -189,7 +189,7 @@ function Level({
             animate={reduce ? undefined : { y: [0, -8, 0] }}
             transition={{ duration: 3 + i * 0.3, repeat: Infinity, ease: "easeInOut" }}
           >
-            <div className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-[0_14px_24px_-8px] shadow-brand-700/50 ring-4 ring-white transition-transform duration-300 group-hover:rotate-[-6deg] group-hover:scale-110">
+            <div className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-[var(--indigo-9)] to-[#3a5bc7] text-white shadow-[0_14px_24px_-8px] shadow-brand-700/50 ring-4 ring-white transition-transform duration-300 group-hover:rotate-[-6deg] group-hover:scale-110">
               <Icon className="size-8" strokeWidth={1.8} />
             </div>
           </motion.div>
@@ -228,12 +228,12 @@ function Level({
         transition={{ duration: 0.65, ease: EASE, delay: 0.1 }}
         whileHover={reduce ? undefined : { y: -3 }}
         className={cn(
-          "max-w-md rounded-2xl border border-border bg-white/85 p-5 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.18)] backdrop-blur-md transition-shadow hover:shadow-[0_18px_40px_-14px_rgba(15,23,42,0.25)]",
+          "max-w-md rounded-2xl border border-border bg-card/85 p-5 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.18)] backdrop-blur-md transition-shadow hover:shadow-[0_18px_40px_-14px_rgba(15,23,42,0.25)]",
           flip ? "md:ml-auto md:text-right" : "",
         )}
       >
         <div className={cn("mb-1 flex items-center gap-2", flip && "md:justify-end")}>
-          <span className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">
+          <span className="text-xs tracking-wider text-muted-foreground uppercase">
             {p.doc_no} · v{p.version}
           </span>
           <span
@@ -245,7 +245,7 @@ function Level({
             {approved ? `Approved ${fmtDate(p.approved_on)}` : "Draft"}
           </span>
         </div>
-        <h2 className="text-lg font-bold tracking-wide text-amber-600 uppercase">{p.title}</h2>
+        <h2 className="section-title text-amber-600">{p.title}</h2>
 
         <button
           onClick={() => setOpen((o) => !o)}
@@ -278,7 +278,7 @@ function Level({
                     transition={{ duration: 0.3, ease: EASE, delay: 0.08 + k * 0.05 }}
                     className={cn("flex items-start gap-2.5 text-sm", flip && "md:flex-row-reverse md:text-right")}
                   >
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-amber-400 text-[10px] font-bold text-white shadow-sm">
+                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-amber-400 text-xs font-bold text-white shadow-sm">
                       {k + 1}
                     </span>
                     <span>{s}</span>
@@ -341,7 +341,7 @@ function Slab({ approved, label, index }: { approved: boolean; label: string; in
       {/* the document number printed on the left face */}
       <text
         transform={`translate(${W * 0.08} ${H / 2 + T * 0.72 + W * 0.04}) skewY(26.565)`}
-        className="fill-slate-500 font-mono text-[11px] font-semibold tracking-[0.2em] uppercase"
+        className="fill-slate-500 text-xs font-semibold tracking-[0.2em] uppercase"
       >
         {label}
       </text>

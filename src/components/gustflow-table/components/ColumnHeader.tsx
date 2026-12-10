@@ -33,7 +33,7 @@ function SortIcon({ column, sort }: { column: ColumnDef; sort: Array<{ key: stri
   // J1: show 1↑ / 2↓ etc when chained (length > 1) so the position is visible.
   return (
     <span className="inline-flex items-center gap-0.5">
-      {sort.length > 1 && <span className="text-[9px] font-semibold opacity-70">{idx + 1}</span>}
+      {sort.length > 1 && <span className="text-xs font-semibold opacity-70">{idx + 1}</span>}
       {entry.dir === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
     </span>
   );
@@ -183,7 +183,7 @@ export function ColumnVisibilityMenu({
       className="fixed w-[232px] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--background)] shadow-card-lg"
       style={{ top: pos.top, left: pos.left, zIndex: 9999 }}
     >
-      <p className="border-b border-[var(--border)] px-3 py-2 text-[11px] text-[var(--muted-foreground)]">
+      <p className="border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {shownCount} of {ordered.length} shown · drag to reorder
       </p>
       <div className="max-h-64 overflow-y-auto p-1">
@@ -215,7 +215,7 @@ export function ColumnVisibilityMenu({
 interface ColumnHeaderRowProps {
   columns: ColumnDef[];
   sort: Array<{ key: string; dir: SortDir }>;
-  toggleSort: (key: string, opts?: { shiftKey?: boolean }) => void;
+  toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
   /** Every rule in force, so a heading can say it is filtered. */
   rules: FilterRule[];
   onFilterColumn: (key: string) => void;
@@ -255,7 +255,7 @@ interface SortableColumnHeaderProps {
   filterCount: number;
   hasFilter: boolean;
   sort: Array<{ key: string; dir: SortDir }>;
-  toggleSort: (key: string, opts?: { shiftKey?: boolean }) => void;
+  toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
   onFilterColumn: (key: string) => void;
   onRename?: (key: string, label: string) => void;
   onChangeType?: (key: string, type: ColumnType) => void;
@@ -344,9 +344,12 @@ function SortableColumnHeader({
     const cells = root.querySelectorAll<HTMLElement>(`[data-col-key="${safeKey}"]`);
     if (cells.length === 0) return;
     let max = 80; // header minimum
+    // The cell clips its content, so its own width is just the column width
+    // again; the widest thing inside it is what the text actually needs.
     cells.forEach((cell) => {
-      const w = cell.scrollWidth;
-      if (w > max) max = w;
+      for (const el of cell.querySelectorAll<HTMLElement>("*")) {
+        if (el.scrollWidth > max) max = el.scrollWidth;
+      }
     });
     setColumnWidth(col.key, Math.min(640, max + 24));
   }
@@ -375,7 +378,7 @@ function SortableColumnHeader({
             else openColumnConfig(col.key);
           }}
           className={cn(
-            "inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
+            "inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
             "text-[var(--muted-foreground)]",
             isSortable && "cursor-pointer hover:text-[var(--foreground)]",
             hasFilter && "text-primary"
@@ -392,7 +395,7 @@ function SortableColumnHeader({
           />
           {col.label}
           {filterCount > 1 && (
-            <span className="text-[10px] bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">{filterCount}</span>
+            <span className="text-xs bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">{filterCount}</span>
           )}
           {isSortable && <SortIcon column={col} sort={sort} />}
         </button>
@@ -402,6 +405,8 @@ function SortableColumnHeader({
       {col.type !== "actions" && (
         <div
           className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/30 active:bg-primary/50"
+          // The heading is also a drag handle; without this a resize moves the column too.
+          onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => {
             e.preventDefault();
             const startX = e.clientX;
@@ -427,6 +432,9 @@ function SortableColumnHeader({
 
       {/* The property menu */}
       {columnConfigOpen === col.key && (
+        // The menu is a portal, but React events still bubble to the heading's
+        // drag listeners: selecting text or pressing Space in the rename box would start a column move.
+        <span className="contents" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === " " || e.key === "Enter") && e.stopPropagation()}>
         <PropertyMenu
           column={col}
           sort={sort}
@@ -444,6 +452,7 @@ function SortableColumnHeader({
           onClose={closeColumnConfig}
           anchorRef={headerRef}
         />
+        </span>
       )}
     </div>
   );

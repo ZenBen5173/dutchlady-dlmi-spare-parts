@@ -47,7 +47,7 @@ export default function NotificationsPage() {
         }
       />
       {rows.length === 0 ? (
-        <Empty icon={Bell} title="No notifications" text="Stock alerts and restock tasks for your role show up here." />
+        <Empty icon={Bell} title="No notifications" />
       ) : (
         <div className="card divide-y divide-slate-100">
           {rows.map((n) => {

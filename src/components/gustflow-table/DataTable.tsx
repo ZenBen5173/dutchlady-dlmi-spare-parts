@@ -16,7 +16,7 @@ import { ViewBar } from "./components/ViewBar";
 import { ColumnHeaderRow } from "./components/ColumnHeader";
 import { CellRenderer } from "./components/CellRenderer";
 import { COLUMN_TYPE_REGISTRY } from "./columnTypes";
-import { downloadCsv } from "./exportCsv";
+import { downloadCsv, downloadXlsx } from "./exportCsv";
 import { FooterCell } from "./components/FooterCell";
 import { CatalogueGrid, ViewTabs, type CatalogueView } from "./components/CatalogueGrid";
 
@@ -173,6 +173,7 @@ export function DataTable({
    * and name the panel, which then opens as it appears.
    */
   const [openPanel, setOpenPanel] = useState<{ panel: "sort" | "filter"; n: number } | null>(null);
+  const sortIcon = useRef<HTMLButtonElement>(null);
   const askFor = (panel: "sort" | "filter") =>
     setOpenPanel((prev) => ({ panel, n: (prev?.n ?? 0) + 1 }));
 
@@ -200,6 +201,12 @@ export function DataTable({
     filterId,
     defaultRules,
   });
+
+  // with no sort left, forget the request, or the next sort from a column header would open the panel
+  const sorted = state.sort.length > 0;
+  useEffect(() => {
+    if (!sorted) setOpenPanel((prev) => (prev?.panel === "sort" ? null : prev));
+  }, [sorted]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Which of the two views is showing. Seeded from the prop so the server and
@@ -224,6 +231,11 @@ export function DataTable({
         /* full or private */
       }
     }
+  };
+  // the ticked rows if there are any, otherwise everything the search and filters leave
+  const exportAs = (save: typeof downloadCsv) => {
+    const ticked = state.processedData.filter((r) => state.selectedIds.has(rowId(r)));
+    save(ticked.length ? ticked : state.processedData, state.orderedColumns.filter((c) => c.type !== "actions"), typeof exportable === "string" ? exportable : "export");
   };
   const asCards = !!catalogue && view === "catalogue";
   const showTable = state.viewType === "table" && !asCards;
@@ -424,6 +436,7 @@ export function DataTable({
           setColumnOrder={state.setColumnOrder}
           hasSort={state.sort.length > 0}
           hasFilters={filterButton ? filterButton.active : state.rules.length > 0}
+          sortRef={sortIcon}
           onOpenSort={() => {
             if (state.sort.length === 0) {
               const first = columns.find(
@@ -433,7 +446,7 @@ export function DataTable({
             }
             askFor("sort");
           }}
-          onOpenFilter={filterButton?.onClick ?? (() => {
+          onOpenFilter={filterButton?.onClick ?? (!columns.some((c) => c.filterable !== false && c.type !== "actions") ? undefined : () => {
             if (state.rules.length === 0) {
               const first = columns.find(
                 (c) => c.filterable !== false && c.type !== "actions",
@@ -442,16 +455,8 @@ export function DataTable({
             }
             askFor("filter");
           })}
-          onExportCsv={
-            exportable
-              ? () => {
-                  const visibleCols = state.orderedColumns.filter((c) => c.type !== "actions");
-                  const filename = typeof exportable === "string" ? exportable : "export";
-                  const ticked = state.processedData.filter((r) => state.selectedIds.has(rowId(r)));
-                  downloadCsv(ticked.length ? ticked : state.processedData, visibleCols, filename);
-                }
-              : undefined
-          }
+          onExportCsv={exportable ? () => exportAs(downloadCsv) : undefined}
+          onExportXlsx={exportable ? () => exportAs(downloadXlsx) : undefined}
           pageSize={rowsPerPage}
           onPageSizeChange={paginated ? setRowsPerPage : undefined}
           selectedCount={bulkActions ? state.selectedIds.size : 0}
@@ -503,6 +508,7 @@ export function DataTable({
           }
           clearGroupBy={() => state.setGroupBy(null)}
           openPanel={openPanel}
+          sortAnchor={sortIcon}
         />
       )}
 

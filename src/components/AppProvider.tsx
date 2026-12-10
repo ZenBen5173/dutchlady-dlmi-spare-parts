@@ -4,7 +4,11 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Machine, Profile, Role, Station, Supplier } from "@/lib/types";
 
 interface Ctx {
+  /** The signed-in person. While an admin looks at the app as another role, `role` is that role. */
   profile: Profile;
+  /** The role the account really has. */
+  ownRole: Role;
+  viewAs: (role: Role) => void;
   machines: Machine[];
   stations: Station[];
   suppliers: Supplier[];
@@ -16,7 +20,10 @@ interface Ctx {
 
 const AppCtx = createContext<Ctx | null>(null);
 
-export function AppProvider({ profile, children }: { profile: Profile; children: React.ReactNode }) {
+export function AppProvider({ profile: account, children }: { profile: Profile; children: React.ReactNode }) {
+  // only what the screens show: the database still sees the real account. A reload goes back to it.
+  const [role, setRole] = useState<Role>(account.role);
+  const profile = useMemo(() => (account.role === "admin" ? { ...account, role } : account), [account, role]);
   const [machines, setMachines] = useState<Machine[]>([]);
   const [stations, setStations] = useState<Station[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -44,6 +51,8 @@ export function AppProvider({ profile, children }: { profile: Profile; children:
     const sById = new Map(stations.map((s) => [s.id, s.name]));
     return {
       profile,
+      ownRole: account.role,
+      viewAs: setRole,
       machines,
       stations,
       suppliers,
@@ -52,7 +61,7 @@ export function AppProvider({ profile, children }: { profile: Profile; children:
       can: (...roles) => roles.includes(profile.role),
       reloadLookups,
     };
-  }, [profile, machines, stations, suppliers, reloadLookups]);
+  }, [profile, account.role, machines, stations, suppliers, reloadLookups]);
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 

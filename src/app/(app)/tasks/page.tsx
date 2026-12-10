@@ -63,13 +63,12 @@ export default function TasksPage() {
     <div>
       <PageHeader
         title="Restock"
-        subtitle="Out-of-stock alerts move from alerted → registered in SAP → ordered → received"
         actions={
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/60 p-1 text-sm">
-            <button className={cn("rounded-lg px-3 py-1.5 font-semibold", !showDone && "bg-white shadow-sm")} onClick={() => setShowDone(false)}>
+            <button className={cn("rounded-lg px-3 py-1.5 font-semibold", !showDone && "bg-card shadow-sm")} onClick={() => setShowDone(false)}>
               Open
             </button>
-            <button className={cn("rounded-lg px-3 py-1.5 font-semibold", showDone && "bg-white shadow-sm")} onClick={() => setShowDone(true)}>
+            <button className={cn("rounded-lg px-3 py-1.5 font-semibold", showDone && "bg-card shadow-sm")} onClick={() => setShowDone(true)}>
               Done
             </button>
           </div>
@@ -90,7 +89,7 @@ export default function TasksPage() {
       {rows === null ? (
         <Loader2 className="mx-auto mt-10 size-6 animate-spin text-slate-400" />
       ) : rows.length === 0 ? (
-        <Empty icon={CheckCircle2} title={showDone ? "Nothing finished yet" : "No open restock tasks"} text="A task appears when a part hits 0 or someone flags it." />
+        <Empty icon={CheckCircle2} title={showDone ? "Nothing finished yet" : "No open restock tasks"} />
       ) : (
         <div className="space-y-3">
           {rows.map((t) => (
@@ -105,7 +104,7 @@ export default function TasksPage() {
                   <Link href={`/parts/${t.part_id}`} className="mt-1 block font-semibold hover:underline">
                     {t.parts.description ?? t.parts.code}
                   </Link>
-                  <div className="font-mono text-xs text-slate-500">{t.parts.code}</div>
+                  <div className="text-xs text-slate-500">{t.parts.code}</div>
                   <div className="mt-1 text-xs text-slate-500">
                     Raised {timeAgo(t.created_at)} · suggested order {t.parts.restock_qty} {t.parts.unit}
                     {supplierName(t.parts.supplier_id) && ` · ${supplierName(t.parts.supplier_id)}`}
@@ -113,7 +112,7 @@ export default function TasksPage() {
                     {t.notes && ` · “${t.notes}”`}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                   {t.status === "alerted" && can("storekeeper", "admin") && (
                     <button className="btn-primary" onClick={() => advance(t, "registered_in_sap")}>
                       Registered in SAP
@@ -170,9 +169,9 @@ function Progress({ task }: { task: RestockTask }) {
       {TASK_FLOW.map((s, i) => (
         <li key={s}>
           <div className={cn("h-1.5 rounded-full", i <= idx ? "bg-brand-500" : "bg-slate-200")} />
-          <div className={cn("mt-1 text-[11px]", i <= idx ? "text-slate-700" : "text-slate-400")}>
+          <div className={cn("mt-1 text-xs", i <= idx ? "text-slate-700" : "text-slate-500")}>
             {TASK_LABEL[s]}
-            {dates[i] && <div className="text-slate-400">{fmtDate(dates[i])}</div>}
+            {dates[i] && <div className="text-slate-500">{fmtDate(dates[i])}</div>}
           </div>
         </li>
       ))}

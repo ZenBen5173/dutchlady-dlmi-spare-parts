@@ -2,6 +2,9 @@
 /* enter/exit utilities (animate-in, fade-in-0, zoom-in-95) used by popovers and tooltips */
 @import "tw-animate-css";
 
+/* `dark:` follows the app's own switch, not the computer's setting */
+@custom-variant dark (&:where(.dark:not(:has(.light)) *));
+
 /* Design tokens from the component library (github.com/ZenBen5173/component-library):
    Radix 12-step scales, shadcn semantic names, and the same radii.
    1-2 backgrounds · 3-5 fills · 6-8 borders · 9-10 solids · 11-12 text */
@@ -92,9 +95,130 @@
   --ring: var(--indigo-8);
 }
 
+/* Dark mode: <html class="dark">. The sign-in page and the printed audit report hold a `.light` element and stay
+   light, and paper is always light. The same Radix steps do the same jobs, so most of the app needs nothing more. */
+@media screen {
+  .dark:not(:has(.light)) {
+    --slate-1: #111113;
+    --slate-2: #18191b;
+    --slate-3: #212225;
+    --slate-4: #272a2d;
+    --slate-5: #2e3135;
+    --slate-6: #363a3f;
+    --slate-7: #43484e;
+    --slate-8: #5a6169;
+    --slate-9: #696e77;
+    --slate-10: #777b84;
+    --slate-11: #b0b4ba;
+    --slate-12: #edeef0;
+    --indigo-1: #11131f;
+    --indigo-2: #141726;
+    --indigo-3: #182449;
+    --indigo-4: #1d2e62;
+    --indigo-5: #253974;
+    --indigo-6: #304384;
+    --indigo-7: #3a4f97;
+    --indigo-8: #435db1;
+    --indigo-9: #3e63dd;
+    --indigo-10: #5472e4;
+    --indigo-11: #9eb1ff;
+    --indigo-12: #d6e1ff;
+    --red-1: #191111;
+    --red-2: #201314;
+    --red-3: #3b1219;
+    --red-4: #500f1c;
+    --red-5: #611623;
+    --red-6: #72232d;
+    --red-7: #8c333a;
+    --red-8: #b54548;
+    --red-9: #e5484d;
+    --red-10: #ec5d5e;
+    --red-11: #ff9592;
+    --red-12: #ffd1d9;
+    --amber-1: #16120c;
+    --amber-2: #1d180f;
+    --amber-3: #302008;
+    --amber-4: #3f2700;
+    --amber-5: #4d3000;
+    --amber-6: #5c3d05;
+    --amber-7: #714f19;
+    --amber-8: #8f6424;
+    --amber-9: #ffc53d;
+    --amber-10: #ffd60a;
+    --amber-11: #ffca16;
+    --amber-12: #ffe7b3;
+    --grass-1: #0e1511;
+    --grass-2: #141a15;
+    --grass-3: #1b2a1e;
+    --grass-4: #1d3a24;
+    --grass-5: #25482d;
+    --grass-6: #2d5736;
+    --grass-7: #366740;
+    --grass-8: #3e7949;
+    --grass-9: #46a758;
+    --grass-10: #53b365;
+    --grass-11: #71d083;
+    --grass-12: #c2f0c2;
+    --background: var(--slate-1);
+    --card: var(--slate-2);
+    --popover: var(--slate-2);
+    --shadow-card-lg: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+
+    /* the plain Tailwind colours used in the pages, pointed at the step with the same job */
+    --color-slate-50: var(--slate-3);
+    --color-slate-100: var(--slate-4);
+    --color-slate-200: var(--slate-6);
+    --color-slate-300: var(--slate-7);
+    --color-slate-400: var(--slate-10);
+    --color-slate-500: var(--slate-11);
+    --color-slate-600: var(--slate-11);
+    --color-slate-700: var(--slate-12);
+    --color-slate-800: var(--slate-12);
+    --color-slate-900: var(--slate-12);
+    --color-red-50: var(--red-2);
+    --color-red-100: var(--red-3);
+    --color-red-200: var(--red-6);
+    --color-red-600: var(--red-11);
+    --color-red-700: var(--red-11);
+    --color-red-800: var(--red-11);
+    --color-red-900: var(--red-12);
+    --color-amber-50: var(--amber-2);
+    --color-amber-100: var(--amber-3);
+    --color-amber-200: var(--amber-6);
+    --color-amber-600: var(--amber-11);
+    --color-amber-700: var(--amber-11);
+    --color-amber-800: var(--amber-11);
+    --color-amber-900: var(--amber-12);
+    --color-emerald-50: var(--grass-2);
+    --color-emerald-100: var(--grass-3);
+    --color-emerald-200: var(--grass-6);
+    --color-emerald-600: var(--grass-11);
+    --color-emerald-700: var(--grass-11);
+    --color-emerald-800: var(--grass-11);
+    --color-emerald-900: var(--grass-12);
+    --color-sky-100: #0d2847;
+    --color-sky-200: #104d87;
+    --color-sky-800: #70b8ff;
+    --color-purple-100: #301c3b;
+    --color-purple-200: #48295c;
+    --color-purple-700: #d19dff;
+    --color-purple-800: #d19dff;
+  }
+}
+
+/* The light / dark button reveals the new colours as a growing circle instead of the browser's own fade. */
+[data-vt-wipe]::view-transition-old(root),
+[data-vt-wipe]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+[data-vt-wipe]::view-transition-old(root) { z-index: 0; }
+[data-vt-wipe]::view-transition-new(root) { z-index: 1; }
+
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  /* one typeface everywhere */
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -135,6 +259,7 @@
 
 @layer base {
   html { color-scheme: light; }
+  .dark:not(:has(.light)) { color-scheme: dark; }
   html, body { background: var(--background); color: var(--foreground); }
   body {
     font-family: var(--font-sans);
@@ -169,6 +294,16 @@
 }
 @utility label {
   @apply mb-1 block text-xs font-medium text-muted-foreground;
+}
+/* Text sizes: page title 2xl, section title base, text sm, small print xs. */
+@utility page-title {
+  @apply text-xl font-semibold tracking-tight md:text-2xl;
+}
+@utility section-title {
+  @apply text-base font-semibold;
+}
+@utility table-head {
+  @apply border-b border-border text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase;
 }
 @utility chip {
   @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset;

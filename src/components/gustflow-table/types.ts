@@ -211,7 +211,9 @@ export type CatalogueChip = { label: string; tone?: "ok" | "warn" | "bad" | "neu
 /** How a row becomes a picture card in the Catalogue view. */
 export interface CatalogueDef {
   /** The picture's URL; none draws a placeholder. */
-  image: (row: Record<string, unknown>) => string | undefined;
+  image?: (row: Record<string, unknown>) => string | undefined;
+  /** Drawn instead of the picture, for rows that have no photo of their own. */
+  cover?: (row: Record<string, unknown>) => ReactNode;
   /** Column key for the card's name. Defaults to `titleKey`, then the first title column. */
   title?: string;
   subtitle?: (row: Record<string, unknown>) => ReactNode;

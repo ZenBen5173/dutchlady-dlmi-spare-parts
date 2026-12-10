@@ -26,7 +26,7 @@ export function PartCell({
       <PartImage path={image ?? null} className="size-9 rounded-lg" />
       <span className="min-w-0">
         <span className="line-clamp-1 text-sm font-medium">{description ?? "(no description)"}</span>
-        <span className="block truncate font-mono text-xs text-slate-500">{code}</span>
+        <span className="block truncate text-xs text-slate-500">{code}</span>
       </span>
     </Link>
   );
@@ -36,7 +36,7 @@ export function Table({ head, children, empty }: { head: React.ReactNode[]; chil
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
-        <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <thead className="table-head bg-slate-50">
           <tr>
             {head.map((h, i) => (
               <th key={i} className="px-3 py-2 whitespace-nowrap">
@@ -71,8 +71,4 @@ export function Loading() {
       <Loader2 className="size-6 animate-spin text-slate-400" />
     </div>
   );
-}
-
-export function Explain({ children }: { children: React.ReactNode }) {
-  return <p className="mb-3 max-w-3xl text-sm text-slate-600">{children}</p>;
 }

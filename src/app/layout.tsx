@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Sans } from "next/font/google";
+import { cookies } from "next/headers";
+import { THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({ variable: "--font-instrument-sans", subsets: ["latin"] });
@@ -17,10 +19,11 @@ export const viewport: Viewport = {
   themeColor: "#3e63dd",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const dark = (await cookies()).get(THEME_COOKIE)?.value === "dark";
   return (
-    <html lang="en">
-      <body className={`${instrumentSans.variable} antialiased`}>{children}</body>
+    <html lang="en" className={`${instrumentSans.variable}${dark ? " dark" : ""}`}>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }

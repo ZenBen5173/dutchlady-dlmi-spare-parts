@@ -206,7 +206,7 @@ function Card({
         style={{ background: "radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), color-mix(in oklab, var(--foreground) 7%, transparent), transparent 70%)" }}
       />
       <div className="relative aspect-[4/3] overflow-hidden border-b border-border bg-muted">
-        <Picture src={def.image(row)} alt={title} />
+        {def.cover ? def.cover(row) : <Picture src={def.image?.(row)} alt={title} />}
         {ribbon ? <Ribbon text={ribbon.text} color={ribbon.color} /> : null}
         {onToggle ? (
           <span
@@ -222,8 +222,22 @@ function Card({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere] transition-colors duration-200 group-hover/card:text-foreground">
-            {title || <span className="text-muted-foreground">Untitled</span>}
+          <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+            {onOpen ? (
+              // A real button, so the card can be opened from the keyboard too.
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpen(row);
+                }}
+                className="rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {title || "Untitled"}
+              </button>
+            ) : (
+              title || <span className="text-muted-foreground">Untitled</span>
+            )}
           </h3>
           {def.subtitle ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{def.subtitle(row)}</p> : null}
         </div>
@@ -259,6 +273,7 @@ export function CatalogueGrid({
   onRowClick,
   selectedIds,
   onToggle,
+  className,
 }: {
   rows: Row[];
   columns: ColumnDef[];
@@ -269,11 +284,12 @@ export function CatalogueGrid({
   onRowClick?: (row: Row) => void;
   selectedIds?: Set<string>;
   onToggle?: (id: string) => void;
+  className?: string;
 }) {
   const titleCol = columns.find((c) => c.key === (def.title ?? titleKey)) ?? columns.find((c) => c.type === "title");
   const fieldCols = (def.fields ?? []).map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnDef => !!c);
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+    <div className={cn("grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4", className)}>
       {rows.map((row, i) => {
         const id = rowId(row);
         return (

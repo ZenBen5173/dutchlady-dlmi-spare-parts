@@ -59,7 +59,6 @@ export default function ProceduresPage() {
     <div>
       <PageHeader
         title="Procedures"
-        subtitle="How the store works, step by step"
         actions={
           <button className="btn-secondary no-print" onClick={() => window.print()}>
             <Printer className="size-4" /> Print all
@@ -80,7 +79,7 @@ export default function ProceduresPage() {
       <div className="hidden space-y-4 print:block">
         {rows.map((p) => (
           <div key={p.id} className="card p-4">
-            <div className="font-mono text-xs text-slate-500">
+            <div className="text-xs text-slate-500">
               {p.doc_no} · v{p.version} · {p.status === "approved" ? `Approved by ${p.approved_by} on ${fmtDate(p.approved_on)}` : "Draft"}
             </div>
             <div className="font-semibold">{p.title}</div>
@@ -102,7 +101,7 @@ export default function ProceduresPage() {
             <label className="label">Purpose</label>
             <textarea className="input min-h-16" value={edit.purpose} onChange={(e) => setEdit({ ...edit, purpose: e.target.value })} />
             <label className="label">Steps, one per line</label>
-            <textarea className="input min-h-48 font-mono text-xs" value={edit.steps} onChange={(e) => setEdit({ ...edit, steps: e.target.value })} />
+            <textarea className="input min-h-48 text-xs" value={edit.steps} onChange={(e) => setEdit({ ...edit, steps: e.target.value })} />
             <div className="flex justify-end gap-2 pt-2">
               <button className="btn-secondary" onClick={() => setEdit(null)}>
                 Cancel

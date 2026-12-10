@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Download, MoreHorizontal, Rows3 } from "lucide-react";
+import { Check, Download, MoreHorizontal, Rows3, Sheet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,10 +21,12 @@ export function TableMenu({
   pageSize,
   onPageSizeChange,
   onExportCsv,
+  onExportXlsx,
 }: {
   pageSize: number;
   onPageSizeChange?: (size: number) => void;
   onExportCsv?: () => void;
+  onExportXlsx?: () => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -87,7 +89,7 @@ export function TableMenu({
           >
             {onPageSizeChange && (
               <div className="p-1">
-                <p className="flex items-center gap-2 px-2 py-1.5 text-[11px] uppercase tracking-widest text-[var(--muted-foreground)]">
+                <p className="flex items-center gap-2 px-2 py-1.5 text-xs uppercase tracking-widest text-[var(--muted-foreground)]">
                   <Rows3 className="size-3.5" />
                   Rows per page
                 </p>
@@ -110,6 +112,19 @@ export function TableMenu({
 
             {onExportCsv && (
               <div className={cn("p-1", onPageSizeChange && "border-t border-[var(--border)]")}>
+                {onExportXlsx && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExportXlsx();
+                      setOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-[var(--foreground)] transition-colors hover:bg-muted"
+                  >
+                    <Sheet className="size-4 shrink-0 text-[var(--muted-foreground)]" />
+                    Download as Excel
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

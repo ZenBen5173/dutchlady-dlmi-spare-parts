@@ -85,7 +85,7 @@ export function FooterCell({
       >
         {current && value != null ? (
           <>
-            <span className="text-[10px] uppercase tracking-wide text-[var(--muted-foreground)]">
+            <span className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
               {current.symbol}
             </span>
             <span className="tabular-nums">{value}</span>
@@ -128,7 +128,7 @@ export function FooterCell({
                 }}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--card)]"
               >
-                <span className="w-6 shrink-0 text-[11px] text-[var(--muted-foreground)]">
+                <span className="w-6 shrink-0 text-xs text-[var(--muted-foreground)]">
                   {calc.symbol}
                 </span>
                 <span className="min-w-0 flex-1">{calc.label}</span>

@@ -13,6 +13,8 @@ import { useFilters } from "./filterStore";
 import { COLUMN_TYPE_REGISTRY, makeMatcher } from "./columnTypes";
 import { TABLE_PAGE_SIZE } from "./shims";
 
+const NO_RULES: FilterRule[] = [];
+
 const SESSION_PREFIX = "fn-table-";
 
 /** Built once — see the note on COLLATOR in columnTypes. */
@@ -49,7 +51,7 @@ export interface UseDataTableState {
    *   - shift-click on SORTED header: flip dir
    *   - shift-click on UNSORTED header: append ASC (same as click)
    */
-  toggleSort: (key: string, opts?: { shiftKey?: boolean }) => void;
+  toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
 
   clearAllFilters: () => void;
   hasActiveFilters: boolean;
@@ -211,11 +213,11 @@ export function useDataTable(
     if (viewId) saveSession(viewId, "sort", s);
   }
 
-  function toggleSort(key: string, opts?: { shiftKey?: boolean }) {
+  function toggleSort(key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) {
     const idx = sort.findIndex((s) => s.key === key);
     if (idx === -1) {
       // Not in chain — append ASC.
-      setSort([...sort, { key, dir: "asc" }]);
+      setSort([...sort, { key, dir: opts?.dir ?? "asc" }]);
     } else if (opts?.shiftKey) {
       // Shift-click on sorted: flip dir in place.
       const next = [...sort];
@@ -230,7 +232,10 @@ export function useDataTable(
   }
 
   // The filter builder's own state.
-  const { rules, setRules, conjunction, setConjunction } = useFilters(filterId, defaultRules);
+  const { rules: savedRules, setRules, conjunction, setConjunction } = useFilters(filterId, defaultRules);
+  // With no filterable column there is no filter on screen, so a rule saved earlier must not keep hiding rows.
+  const canFilter = columns.some((c) => c.filterable !== false && c.type !== "actions");
+  const rules = canFilter ? savedRules : NO_RULES;
 
   /**
    * Which calculation sits under each column.
@@ -417,8 +422,9 @@ export function useDataTable(
     if (hydratedRef.current || !viewId) return;
     hydratedRef.current = true;
 
-    const savedHidden = loadSession<string[]>(viewId, "hidden", []);
-    if (savedHidden.length > 0) setHiddenColumns(new Set(savedHidden));
+    // null means never saved; an empty list means "show them all", which must still beat a column's own hidden default
+    const savedHidden = loadSession<string[] | null>(viewId, "hidden", null);
+    if (savedHidden) setHiddenColumns(new Set(savedHidden));
 
     const savedOrder = loadSession<string[]>(viewId, "order", []);
     if (savedOrder.length > 0) setColumnOrderRaw(savedOrder);

@@ -92,7 +92,7 @@ export function CursorCard({
               }}
               className={cn(
                 "fixed top-0 left-0 pointer-events-none z-50 w-[240px]",
-                "bg-white dark:bg-neutral-900 p-3 shadow-2xl rounded-xl border border-neutral-200 dark:border-neutral-800"
+                "bg-card dark:bg-neutral-900 p-3 shadow-2xl rounded-xl border border-neutral-200 dark:border-neutral-800"
               )}
             >
               {preview ?? (

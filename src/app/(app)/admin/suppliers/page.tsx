@@ -1,17 +1,96 @@
 "use client";
-import { useState } from "react";
-import { Loader2, Pencil, Plus, Truck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Plus, Truck } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
-import { Empty, Modal, PageHeader, Toast } from "@/components/ui";
+import { DataTable } from "@/components/gustflow-table/DataTable";
+import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types";
+import { Empty, Modal, PageHeader, PartImage, Toast } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Supplier } from "@/lib/types";
-import { errMsg } from "@/lib/utils";
+import { cn, errMsg } from "@/lib/utils";
 
 const BLANK: Partial<Supplier> = { name: "", contact_name: "", phone: "", email: "", lead_time_days: 14, notes: "" };
+
+type Row = Record<string, unknown> & { id: string; supplier: Supplier; photos: string[] };
+
+const fixed = { filterable: false, sortable: true } as const;
+const COLUMNS: ColumnDef[] = [
+  { ...fixed, key: "name", label: "Supplier", type: "title", width: 260, grow: true, icon: "factory" },
+  { ...fixed, key: "parts", label: "Parts", type: "number", width: 100, icon: "package" },
+  { ...fixed, key: "lead", label: "Lead time", type: "number", width: 130, icon: "clock", renderCell: (v) => `${v} days` },
+  { ...fixed, key: "contact", label: "Contact", type: "text", width: 160, icon: "circle-user" },
+  { ...fixed, key: "phone", label: "Phone", type: "phone", width: 150 },
+  { ...fixed, key: "email", label: "Email", type: "email", width: 200 },
+  { ...fixed, key: "notes", label: "Notes", type: "text", width: 240, icon: "file-text" },
+];
+
+/** Suppliers have no photo of their own: the card shows parts they supply, or their first letter. */
+function Cover({ row }: { row: Row }) {
+  if (!row.photos.length)
+    return (
+      <span aria-hidden className="grid size-full place-items-center bg-[var(--indigo-3)] font-display text-5xl font-semibold text-[var(--indigo-11)]">
+        {row.supplier.name.charAt(0).toUpperCase()}
+      </span>
+    );
+  return (
+    <span className={cn("grid size-full gap-px transition-transform duration-500 ease-out group-hover/card:scale-[1.04]", row.photos.length === 4 ? "grid-cols-2 grid-rows-2" : "grid-cols-1")}>
+      {(row.photos.length === 4 ? row.photos : row.photos.slice(0, 1)).map((p) => (
+        <PartImage key={p} path={p} className="size-full min-h-0 rounded-none ring-0" />
+      ))}
+    </span>
+  );
+}
+const CATALOGUE: CatalogueDef = {
+  cover: (row) => <Cover row={row as Row} />,
+  fields: ["contact", "phone", "email"],
+  chips: (row) => [
+    { label: `${row.lead} days lead time` },
+    ...(row.parts === null ? [] : [{ label: `${(row.parts as number).toLocaleString()} part${row.parts === 1 ? "" : "s"}`, tone: "ok" as const }]),
+  ],
+};
+
+/** How many active parts each supplier has, and up to four of their photos. */
+async function loadSupplied(ids: number[]) {
+  const sb = supabaseBrowser();
+  return new Map(
+    await Promise.all(
+      ids.map(async (id) => {
+        const { data, count } = await sb
+          .from("parts")
+          .select("image_path", { count: "exact" })
+          .eq("supplier_id", id)
+          .eq("active", true)
+          .order("image_path", { nullsFirst: false })
+          .limit(4);
+        return [id, { count, photos: (data ?? []).map((p) => p.image_path as string | null).filter((x): x is string => !!x) }] as const;
+      }),
+    ),
+  );
+}
 
 export default function SuppliersPage() {
   const { can, suppliers, reloadLookups } = useApp();
   const [edit, setEdit] = useState<Partial<Supplier> | null>(null);
+  const [supplied, setSupplied] = useState<Awaited<ReturnType<typeof loadSupplied>>>(new Map());
+  useEffect(() => {
+    loadSupplied(suppliers.map((s) => s.id)).then(setSupplied);
+  }, [suppliers]);
+  const rows: Row[] = useMemo(
+    () =>
+      suppliers.map((s) => ({
+        id: String(s.id),
+        supplier: s,
+        name: s.name,
+        parts: supplied.get(s.id)?.count ?? null,
+        photos: supplied.get(s.id)?.photos ?? [],
+        lead: s.lead_time_days,
+        contact: s.contact_name ?? "",
+        phone: s.phone ?? "",
+        email: s.email ?? "",
+        notes: s.notes ?? "",
+      })),
+    [suppliers, supplied],
+  );
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
@@ -43,7 +122,6 @@ export default function SuppliersPage() {
     <div>
       <PageHeader
         title="Suppliers"
-        subtitle="Contacts and lead times used for reorder suggestions"
         actions={
           <button className="btn-primary" onClick={() => setEdit(BLANK)}>
             <Plus className="size-4" /> Add supplier
@@ -51,27 +129,19 @@ export default function SuppliersPage() {
         }
       />
       {suppliers.length === 0 ? (
-        <Empty icon={Truck} title="No suppliers yet" text="Add Tetra Pak and local suppliers, then link them to parts on each part's page." />
+        <Empty icon={Truck} title="No suppliers yet" />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {suppliers.map((s) => (
-            <div key={s.id} className="card p-4">
-              <div className="flex items-start justify-between">
-                <div className="font-semibold">{s.name}</div>
-                <button className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" onClick={() => setEdit(s)} aria-label="Edit">
-                  <Pencil className="size-4" />
-                </button>
-              </div>
-              <div className="mt-1 space-y-0.5 text-sm text-slate-600">
-                {s.contact_name && <div>{s.contact_name}</div>}
-                {s.phone && <div>{s.phone}</div>}
-                {s.email && <div>{s.email}</div>}
-                <div className="text-slate-500">Lead time {s.lead_time_days} days</div>
-                {s.notes && <div className="text-xs text-slate-400">{s.notes}</div>}
-              </div>
-            </div>
-          ))}
-        </div>
+        <DataTable
+          columns={COLUMNS}
+          data={rows}
+          viewId="dlmi-suppliers"
+          titleKey="name"
+          catalogue={CATALOGUE}
+          onRowClick={(row) => setEdit((row as Row).supplier)}
+          noTotals
+          canChangeType={false}
+          exportable="dlmi-suppliers"
+        />
       )}
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? "Edit supplier" : "Add supplier"}>
         {edit && (

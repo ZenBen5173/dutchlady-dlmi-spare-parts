@@ -4,7 +4,7 @@ import { CalendarPlus, Plus, Trash2, Wand2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { errMsg, fmtDate } from "@/lib/utils";
-import { Explain, Loading, PartCell, Pill, Table, daysFromToday, td } from "./common";
+import { Loading, PartCell, Pill, Table, daysFromToday, td } from "./common";
 
 type Toast = (m: string, ok?: boolean) => void;
 
@@ -77,10 +77,6 @@ export function ServiceTab({ toast }: { toast: Toast }) {
   if (!plans) return <Loading />;
   return (
     <div>
-      <Explain>
-        Before a planned service or shutdown, check that every part needed is on the shelf. “Fill from wear cycles” adds parts
-        predicted to fall due within 30 days of the service date.
-      </Explain>
       {editable && (
         <div className="card mb-4 grid gap-2 p-3 sm:grid-cols-[1fr_auto_auto_auto]">
           <input className="input" placeholder="Service title, e.g. A3S annual service" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
@@ -224,10 +220,6 @@ export function WarrantyTab({ toast }: { toast: Toast }) {
   return (
     <div className="space-y-6">
       <div>
-        <Explain>
-          A part replaced on the same machine before its warranty ran out probably failed early. Each one is money the supplier
-          may owe back. Track the claim here.
-        </Explain>
         <Table head={["Part", "Machine", "Installed", "Failed", "Lasted", "Supplier", "Claim"]} empty={rows.length === 0}>
           {rows.map((r) => (
             <tr key={r.movement_id}>
@@ -262,7 +254,7 @@ export function WarrantyTab({ toast }: { toast: Toast }) {
         </Table>
       </div>
       <div>
-        <h3 className="mb-2 font-semibold">Supplier quality</h3>
+        <h3 className="mb-2 section-title">Supplier quality</h3>
         <Table head={["Supplier", "Early failures", "Parts affected", "Average life"]} empty={quality.length === 0}>
           {quality.map((q) => (
             <tr key={q.supplier_id}>
@@ -332,10 +324,6 @@ export function CalendarTab({ toast }: { toast: Toast }) {
   const supName = (id: number | null) => suppliers.find((s) => s.id === id)?.name ?? "";
   return (
     <div>
-      <Explain>
-        Holidays and supplier shutdowns that fall inside a supplier’s lead time push the arrival date back, so reorder points
-        rise ahead of them. Planned shutdowns show when services happen.
-      </Explain>
       {editable && (
         <div className="card mb-4 grid gap-2 p-3 sm:grid-cols-3 lg:grid-cols-6">
           <input className="input sm:col-span-2" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />

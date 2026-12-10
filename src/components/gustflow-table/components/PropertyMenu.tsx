@@ -116,7 +116,7 @@ const Divider = () => <div className="my-1 h-px bg-[var(--border)]" />;
 export interface PropertyMenuProps {
   column: ColumnDef;
   sort: Array<{ key: string; dir: SortDir }>;
-  toggleSort: (key: string, opts?: { shiftKey?: boolean }) => void;
+  toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
   /** Adds a rule for this column to the filter bar and opens it. */
   onFilterColumn: (key: string) => void;
   isWrapped: boolean;
@@ -212,10 +212,9 @@ export function PropertyMenu({
   }
 
   function sortDesc() {
-    if (!entry) {
-      toggleSort(column.key);
-      toggleSort(column.key, { shiftKey: true });
-    } else if (entry.dir === "asc") {
+    // Two toggles in a row would both read the old sort and land on A → Z.
+    if (!entry) toggleSort(column.key, { dir: "desc" });
+    else if (entry.dir === "asc") {
       toggleSort(column.key, { shiftKey: true });
     }
     onClose();
@@ -262,7 +261,7 @@ export function PropertyMenu({
               worth setting — the value itself is not editable by design. */}
           {column.type === "id" && onSetIdPrefix && (
             <div className="flex items-center gap-2 px-0.5 pb-1.5">
-              <span className="w-7 shrink-0 text-center text-[11px] uppercase tracking-widest text-[var(--muted-foreground)]">
+              <span className="w-7 shrink-0 text-center text-xs uppercase tracking-widest text-[var(--muted-foreground)]">
                 ID
               </span>
               <input
@@ -276,7 +275,7 @@ export function PropertyMenu({
                   }
                 }}
                 placeholder="Prefix, e.g. DEP-"
-                className="h-7 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 font-mono text-xs text-[var(--foreground)] outline-none transition-colors focus:border-primary"
+                className="h-7 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs text-[var(--foreground)] outline-none transition-colors focus:border-primary"
               />
             </div>
           )}
@@ -433,7 +432,7 @@ export function PropertyMenu({
                 }}
               />
               {sort.length > 1 && (
-                <p className="px-2 py-1 text-[11px] text-[var(--muted-foreground)]">
+                <p className="px-2 py-1 text-xs text-[var(--muted-foreground)]">
                   Position {sort.findIndex((s) => s.key === column.key) + 1} of {sort.length}
                 </p>
               )}
