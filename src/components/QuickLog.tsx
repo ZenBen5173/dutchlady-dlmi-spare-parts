@@ -571,21 +571,6 @@ function BotButton({ open, reduce, onClick }: { open: boolean; reduce: boolean; 
           </motion.div>
         </motion.div>
 
-        {/* small close badge while the chat is open */}
-        <AnimatePresence>
-          {open && (
-            <motion.span
-              key="x"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
-              transition={{ type: "spring", stiffness: 500, damping: 30 }}
-              className="absolute -top-0.5 -left-0.5 z-10 grid size-5 place-items-center rounded-full bg-card text-foreground shadow ring-1 ring-border"
-            >
-              <X className="size-3" strokeWidth={2.5} />
-            </motion.span>
-          )}
-        </AnimatePresence>
       </motion.button>
     </div>
   );
