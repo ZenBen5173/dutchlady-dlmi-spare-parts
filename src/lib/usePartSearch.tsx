@@ -32,8 +32,7 @@ export function usePartSearch(id: string) {
   const [status, setStatus] = useState<StockStatus | "">("");
   // read ?bin= (shelf QR labels) the same way on the server and in the browser, so hydration matches
   const [bin, setBin] = useState(useSearchParams().get("bin") ?? "");
-  const [parts, setParts] = useState<Part[]>([]);
-  // the full, unfiltered list once it has loaded: what the search box suggests from
+  // the full active list, loaded once; searching and filtering happen on it in the browser, so they're instant
   const [all, setAll] = useState<Part[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [photos, setPhotos] = useState<Map<string, string>>(new Map());
@@ -43,22 +42,14 @@ export function usePartSearch(id: string) {
   const load = useCallback(async () => {
     const req = ++reqId.current;
     setLoading(true);
-    const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const page = (from: number) => {
-      let query = supabaseBrowser()
+    const page = (from: number) =>
+      supabaseBrowser()
         .from("parts")
         .select("*")
         .eq("active", true)
         .order("qty_on_hand", { ascending: true })
         .order("id")
         .range(from, from + CHUNK - 1);
-      for (const t of terms) query = query.ilike("search_text", `%${t.replace(/[%_]/g, "")}%`);
-      if (machineId !== "") query = query.eq("machine_id", machineId);
-      if (stationId !== "") query = query.eq("station_id", stationId);
-      if (status) query = query.eq("stock_status", status);
-      if (bin.trim()) query = query.ilike("bin", `${bin.trim().replace(/[%_]/g, "")}%`);
-      return query;
-    };
     // the API returns at most 1,000 rows per request: ask for the first two chunks together (the full list is
     // ~1,600), then keep going only if both came back full
     const list: Part[] = [];
@@ -68,21 +59,39 @@ export function usePartSearch(id: string) {
       res.forEach(({ data }) => list.push(...((data ?? []) as Part[])));
       if (res.some(({ data }) => !data || data.length < CHUNK)) break;
     }
-    setParts(list);
-    if (!terms.length && machineId === "" && stationId === "" && !status && !bin.trim()) setAll(list);
+    setAll(list);
     setLoading(false);
     // photos are in a private bucket: sign them in one batch so the cards get plain URLs
     const urls = await signImageUrls(list.map((p) => p.image_path ?? ""));
-    setPhotos((prev) => new Map([...prev, ...urls]));
-  }, [q, machineId, stationId, status, bin]);
+    if (req === reqId.current) setPhotos(new Map(urls));
+  }, []);
 
-  // first load straight away; later filter changes wait for typing to pause
-  const first = useRef(true);
   useEffect(() => {
-    const t = setTimeout(load, first.current ? 0 : 250);
-    first.current = false;
-    return () => clearTimeout(t);
+    load();
   }, [load]);
+
+  // the list follows the typed words once typing pauses (the suggestions under the box follow every key), so the
+  // cards don't replay their entrance on each keystroke
+  const [listQ, setListQ] = useState(q);
+  useEffect(() => {
+    const t = setTimeout(() => setListQ(q), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  // what the filters let through: the same match as the database's search_text column
+  const parts = useMemo(() => {
+    const words = wordsOf(listQ);
+    const b = bin.trim().toLowerCase();
+    if (!words.length && machineId === "" && stationId === "" && !status && !b) return all;
+    return all.filter(
+      (p) =>
+        (machineId === "" || p.machine_id === machineId) &&
+        (stationId === "" || p.station_id === stationId) &&
+        (!status || p.stock_status === status) &&
+        (!b || !!p.bin?.toLowerCase().startsWith(b)) &&
+        hasWords(p, words),
+    );
+  }, [all, listQ, machineId, stationId, status, bin]);
 
   // live stock: patch rows when any part changes
   useEffect(() => {
@@ -91,9 +100,7 @@ export function usePartSearch(id: string) {
       .channel(`${id}-live`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "parts" }, (payload) => {
         const np = payload.new as Part;
-        const patch = (prev: Part[]) => prev.map((p) => (p.id === np.id ? { ...p, ...np } : p));
-        setParts(patch);
-        setAll(patch);
+        setAll((prev) => prev.map((p) => (p.id === np.id ? { ...p, ...np } : p)));
       })
       .subscribe();
     return () => {
@@ -123,7 +130,7 @@ export function usePartSearch(id: string) {
     }
   };
 
-  const pool = all.length ? all : parts;
+  const pool = all;
   const pickMachine = (id: number | "") => {
     setMachineId(id);
     setStationId("");
@@ -200,7 +207,7 @@ export function usePartSearch(id: string) {
     setStatus("");
     setBin("");
   };
-  const known = useMemo(() => new Map([...all, ...parts].map((p) => [String(p.id), p])), [all, parts]);
+  const known = useMemo(() => new Map(all.map((p) => [String(p.id), p])), [all]);
   const partOf = useCallback((key: string) => known.get(key), [known]);
 
   return {

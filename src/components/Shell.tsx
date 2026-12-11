@@ -128,13 +128,20 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
       setOpenTasks(t.count ?? 0);
     };
     load();
+    // one stock movement can touch all three tables at once: refresh the counts once per burst, not per change
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => {
+      clearTimeout(t);
+      t = setTimeout(load, 400);
+    };
     const ch = sb
       .channel("shell-counts")
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, load)
-      .on("postgres_changes", { event: "*", schema: "public", table: "stock_movements" }, load)
-      .on("postgres_changes", { event: "*", schema: "public", table: "restock_tasks" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, soon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stock_movements" }, soon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "restock_tasks" }, soon)
       .subscribe();
     return () => {
+      clearTimeout(t);
       sb.removeChannel(ch);
     };
   }, [profile.id]);

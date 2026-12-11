@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { format } from "date-fns";
 import { Calendar as CalendarIcon, ExternalLink, MapPin, Paperclip } from "lucide-react";
-import { Calendar } from "@/components/ui/calendar";
 import { CursorCard } from "@/components/ui/cursor-card";
 import { Tag, tagColorFor, tagLabel } from "@/components/ui/tag";
-import { TagSelect, type TagOption } from "@/components/ui/tag-select";
+import type { TagOption } from "@/components/ui/tag-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Popover,
@@ -24,6 +24,11 @@ import { Avatar } from "./shims";
 // badge all render as tags now.
 import { TASK_STATUSES, PRIORITIES, ROLES } from "./shims";
 import type { ColumnType, FilterOperator, SelectOption } from "./types";
+
+// The date picker and the tag picker (with its drag-and-drop) only show while a cell is being edited, so they load then
+// instead of with every table page.
+const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar), { ssr: false });
+const TagSelect = dynamic(() => import("@/components/ui/tag-select").then((m) => m.TagSelect), { ssr: false });
 
 // --- Filter types ---
 
@@ -915,7 +920,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
 
   status: {
     defaultEditable: true,
-    renderCell: (value, _row) => <TagCell value={value} />,
+    renderCell: (value) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell
         value={value}
@@ -998,7 +1003,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
 
   badge: {
     defaultEditable: true,
-    renderCell: (value, _row) => <TagCell value={value} />,
+    renderCell: (value) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell value={value} onCommit={onCommit} onCancel={onCancel} options={options} />
     ),
@@ -1083,7 +1088,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
 
   priority: {
     defaultEditable: true,
-    renderCell: (value, _row) => <TagCell value={value} />,
+    renderCell: (value) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell
         value={value}
@@ -1105,7 +1110,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
 
   role: {
     defaultEditable: true,
-    renderCell: (value, _row) => <TagCell value={value} />,
+    renderCell: (value) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell
         value={value}
@@ -1163,7 +1168,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
   /** Single select. A tag, and the picker that chooses it. */
   select: {
     defaultEditable: true,
-    renderCell: (value, _row) => <TagCell value={value} />,
+    renderCell: (value) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell value={value} onCommit={onCommit} onCancel={onCancel} options={options} />
     ),
