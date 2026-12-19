@@ -1,22 +1,19 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   BellRing,
-  Check,
   Eye,
   EyeOff,
-  Fingerprint,
   Loader2,
   Lock,
   ScanSearch,
   User,
   Wrench,
 } from "lucide-react";
-import { biometricsAvailable, markOfferSeen, offerSeen, passkeyErrorMessage, passkeysSupported } from "@/lib/passkeys";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { usernameToEmail } from "@/lib/utils";
 
@@ -42,21 +39,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
-  // biometric sign-in (passkeys), decided after mount so the server HTML matches:
-  //  "autofill" – the Name field offers the saved passkey in its suggestions; pick it, scan, signed in
-  //  "button"   – browsers without passkey autofill get a fingerprint icon inside the Name field instead
-  const [bio, setBio] = useState<"none" | "autofill" | "button">("none");
-  const [bioBusy, setBioBusy] = useState(false);
   // demo only: the GitHub / Google buttons aren't connected yet, so they just say so
   const [soon, setSoon] = useState<"GitHub" | "Google" | null>(null);
-  // after a password sign-in on a device with Face ID / fingerprint, offer once to set it up
-  const [offerFor, setOfferFor] = useState<string | null>(null);
-  const [enrolled, setEnrolled] = useState(false);
-
-  // the pending autofill request; paused while a password sign-in or passkey setup is running
-  const pending = useRef<AbortController | null>(null);
-  const paused = useRef(false);
-  const listen = useRef<() => void>(() => {});
 
   const goHome = () => {
     router.replace("/");
@@ -67,116 +51,17 @@ export default function LoginPage() {
     setError(msg);
   };
 
-  useEffect(() => {
-    listen.current = async () => {
-      if (paused.current) return;
-      pending.current?.abort();
-      const ac = new AbortController();
-      pending.current = ac;
-      const { error } = await supabaseBrowser().auth.signInWithPasskey({
-        options: { mediation: "conditional", signal: ac.signal },
-      });
-      if (ac.signal.aborted || paused.current) return;
-      if (!error) {
-        setBusy(true);
-        goHome();
-        return;
-      }
-      const code = (error as { code?: string }).code ?? "";
-      // nothing to wait for if the site itself isn't set up for passkeys
-      if (["passkey_disabled", "ERROR_INVALID_DOMAIN", "ERROR_INVALID_RP_ID"].includes(code)) return;
-      if (code !== "webauthn_challenge_expired") {
-        const msg = passkeyErrorMessage(error);
-        if (msg) fail(msg);
-      }
-      setTimeout(() => listen.current(), 800);
-    };
-  });
-
-  useEffect(() => {
-    let alive = true;
-    let refresh: ReturnType<typeof setInterval> | undefined;
-    (async () => {
-      if (!passkeysSupported()) return;
-      const autofill = await PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false);
-      if (!alive) return;
-      if (!autofill) return setBio("button");
-      setBio("autofill");
-      listen.current();
-      // Supabase's challenge lasts 5 minutes; fetch a fresh one before it runs out
-      refresh = setInterval(() => listen.current(), 4 * 60 * 1000);
-    })();
-    return () => {
-      alive = false;
-      clearInterval(refresh);
-      pending.current?.abort();
-    };
-  }, []);
-
-  const pause = () => {
-    paused.current = true;
-    pending.current?.abort();
-  };
-  const resume = () => {
-    paused.current = false;
-    if (bio === "autofill") listen.current();
-  };
-
-  async function bioSignIn() {
-    pause();
-    setBioBusy(true);
-    setError(null);
-    const { error } = await supabaseBrowser().auth.signInWithPasskey();
-    if (error) {
-      setBioBusy(false);
-      const msg = passkeyErrorMessage(error);
-      if (msg) fail(msg);
-      resume();
-      return;
-    }
-    goHome();
-  }
-
-  async function enrol() {
-    if (!offerFor) return;
-    setBioBusy(true);
-    setError(null);
-    const { error } = await supabaseBrowser().auth.registerPasskey();
-    setBioBusy(false);
-    if (error) {
-      const msg = passkeyErrorMessage(error);
-      if (msg) fail(msg);
-      return;
-    }
-    markOfferSeen(offerFor, "done");
-    setEnrolled(true);
-    setTimeout(goHome, 900);
-  }
-
-  function skipOffer() {
-    if (offerFor) markOfferSeen(offerFor, "dismissed");
-    goHome();
-  }
-
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    pause();
     setBusy(true);
     setError(null);
-    const { data, error } = await supabaseBrowser().auth.signInWithPassword({
+    const { error } = await supabaseBrowser().auth.signInWithPassword({
       email: usernameToEmail(username),
       password,
     });
     if (error) {
       setBusy(false);
       fail("Wrong name or password.");
-      resume();
-      return;
-    }
-    const uid = data.user?.id;
-    if (uid && !offerSeen(uid) && (await biometricsAvailable())) {
-      setBusy(false);
-      setOfferFor(uid);
       return;
     }
     goHome();
@@ -259,18 +144,7 @@ export default function LoginPage() {
             <p className="text-sm font-semibold text-[var(--dl-deep)]">DLMI Spare Parts</p>
           </motion.div>
 
-          {offerFor ? (
-            <BioOffer
-              enrolled={enrolled}
-              busy={bioBusy}
-              error={error}
-              tries={tries}
-              reduce={!!reduce}
-              onEnrol={enrol}
-              onSkip={skipOffer}
-            />
-          ) : (
-            <>
+          <>
               <motion.h1 {...rise(1)} className="text-2xl font-bold text-[var(--dl-deep)] sm:text-3xl">
                 Welcome back
               </motion.h1>
@@ -279,29 +153,16 @@ export default function LoginPage() {
                 <Field icon={User}>
                   <input
                     id="u"
-                    className={bio === "button" ? "dl-input pr-11" : "dl-input"}
+                    className="dl-input"
                     placeholder="Name"
                     aria-label="Name"
-                    // "webauthn" lets the browser offer saved passkeys in this field's suggestions
-                    autoComplete="username webauthn"
+                    autoComplete="username"
                     autoCapitalize="none"
                     autoFocus
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required
                   />
-                  {bio === "button" && (
-                    <button
-                      type="button"
-                      onClick={bioSignIn}
-                      disabled={bioBusy || busy}
-                      className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-[var(--dl-blue)] transition-colors hover:bg-[var(--dl-sky)] disabled:opacity-60"
-                      aria-label="Sign in with fingerprint or face"
-                      title="Fingerprint or face"
-                    >
-                      {bioBusy ? <Loader2 className="size-4 animate-spin" /> : <Fingerprint className="size-[18px]" />}
-                    </button>
-                  )}
                 </Field>
 
                 <Field icon={Lock}>
@@ -383,94 +244,9 @@ export default function LoginPage() {
                 </p>
               </motion.div>
             </>
-          )}
         </div>
       </section>
     </main>
-  );
-}
-
-/** Shown once after a password sign-in: set up Face ID / fingerprint for next time. */
-function BioOffer({
-  enrolled,
-  busy,
-  error,
-  tries,
-  reduce,
-  onEnrol,
-  onSkip,
-}: {
-  enrolled: boolean;
-  busy: boolean;
-  error: string | null;
-  tries: number;
-  reduce: boolean;
-  onEnrol: () => void;
-  onSkip: () => void;
-}) {
-  return (
-    <motion.div
-      initial={reduce ? false : { opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="flex flex-col items-center text-center"
-    >
-      <div className="relative grid size-24 place-items-center">
-        {!reduce && !enrolled && (
-          <motion.span
-            className="absolute inset-0 rounded-full bg-[var(--dl-blue)]/15"
-            animate={{ scale: [1, 1.25, 1], opacity: [0.7, 0, 0.7] }}
-            transition={{ duration: 2.2, repeat: Infinity, ease: "easeOut" }}
-          />
-        )}
-        <div
-          className={`relative grid size-20 place-items-center rounded-full text-white shadow-lg transition-colors duration-300 ${
-            enrolled ? "bg-emerald-500 shadow-emerald-500/30" : "bg-[var(--dl-blue)] shadow-[var(--dl-blue)]/30"
-          }`}
-        >
-          {enrolled ? <Check className="size-10" strokeWidth={2.5} /> : <Fingerprint className="size-10" />}
-        </div>
-      </div>
-
-      <h1 className="mt-6 text-2xl font-bold text-[var(--dl-deep)]">{enrolled ? "All set" : "Faster sign-in?"}</h1>
-      <p className="mt-1.5 text-sm text-slate-500">
-        {enrolled ? "Signing you in…" : "Use your fingerprint or face next time."}
-      </p>
-
-      {error && (
-        <motion.p
-          key={tries}
-          animate={reduce ? undefined : { x: [0, -6, 6, -3, 0] }}
-          transition={{ duration: 0.35 }}
-          className="mt-5 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-[var(--dl-red)]"
-          role="alert"
-        >
-          {error}
-        </motion.p>
-      )}
-
-      {!enrolled && (
-        <div className="mt-7 w-full space-y-2.5">
-          <button
-            type="button"
-            onClick={onEnrol}
-            disabled={busy}
-            autoFocus
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--dl-blue)] text-[15px] font-semibold text-white shadow-lg shadow-[var(--dl-blue)]/30 transition-[background-color,transform] duration-150 hover:bg-[var(--dl-deep)] focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Fingerprint className="size-4" />} Turn on
-          </button>
-          <button
-            type="button"
-            onClick={onSkip}
-            disabled={busy}
-            className="h-11 w-full rounded-xl text-sm font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
-          >
-            Not now
-          </button>
-        </div>
-      )}
-    </motion.div>
   );
 }
 

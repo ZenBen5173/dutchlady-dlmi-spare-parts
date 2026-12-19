@@ -20,6 +20,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import type { ColumnDef, ColumnType, SortDir, FilterRule } from "../types";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide";
 import { PropertyMenu, columnIconName } from "./PropertyMenu";
 
@@ -369,7 +370,7 @@ function SortableColumnHeader({
       className="relative shrink-0 border-r border-[var(--border)] bg-muted px-3 py-2.5 text-left last:border-r-0"
       data-col-key={col.key}
     >
-      <div className="flex items-center gap-1">
+      <div className={cn("flex items-center gap-1", col.align === "center" && "justify-center", col.align === "right" && "justify-end")}>
         <button
           type="button"
           onClick={() => {
@@ -399,6 +400,19 @@ function SortableColumnHeader({
           )}
           {isSortable && <SortIcon column={col} sort={sort} />}
         </button>
+        {col.help != null && (
+          // Outside the sort/config button, and swallowing pointer events, so opening
+          // the help never starts a column drag or a sort.
+          <span
+            className="inline-flex shrink-0"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <HelpPopover label={typeof col.help === "string" ? col.help : col.label} iconClassName="size-3.5">
+              {typeof col.help === "string" ? <p>{col.help}</p> : col.help}
+            </HelpPopover>
+          </span>
+        )}
       </div>
 
       {/* Resize handle — drag to resize, double-click to fit-to-content */}

@@ -120,14 +120,22 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   // Read-only mode
   const content = column.renderCell ? column.renderCell(value, row) : typeDef.renderCell(value, row);
 
+  // Alignment: an explicit column.align wins; otherwise numbers sit right, the rest left.
+  const alignText = column.align
+    ? column.align === "center" ? "text-center" : column.align === "right" ? "text-right" : "text-left"
+    : column.type === "number" ? "text-right" : "";
+  const alignJustify = column.align
+    ? column.align === "center" ? "justify-center" : column.align === "right" ? "justify-end" : "justify-start"
+    : column.type === "number" ? "justify-end" : "";
+  const tnum = column.type === "number" ? "tabular-nums" : "";
+
   if (editable) {
     // No pencil and no outline: the cell is the control. An icon in every row
     // of every editable column is a lot of furniture to say something the
     // click already says, and it costs the numbers their right edge.
-    const numeric = column.type === "number";
     return (
       <div
-        className={`flex items-center min-w-0 cursor-pointer ${numeric ? "justify-end tabular-nums" : ""} ${isWrapped ? "whitespace-normal break-words" : ""}`}
+        className={`flex items-center min-w-0 cursor-pointer ${alignJustify} ${tnum} ${isWrapped ? "whitespace-normal break-words" : ""}`}
         onClick={(e) => { e.stopPropagation(); setEditing(true); }}
       >
         <span className={isWrapped ? "" : "truncate"}>{content}</span>
@@ -136,7 +144,7 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   }
 
   return (
-    <div className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"} ${column.type === "number" ? "text-right tabular-nums" : ""}`}>
+    <div className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"} ${alignText} ${tnum}`}>
       {content}
     </div>
   );

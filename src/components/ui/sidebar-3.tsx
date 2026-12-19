@@ -11,6 +11,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/r
 import { Check, ChevronRight, CornerDownLeft, PanelLeft, Search } from "lucide-react";
 import { SPRING, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { UserAvatar } from "@/components/ui/user-avatar";
 
 export type SidebarPage = { href: string; label: string; icon: React.ElementType; count?: number };
 export type SidebarSection = { id: string; label: string; icon: React.ElementType; pages: SidebarPage[] };
@@ -157,9 +158,9 @@ function Menu({ entries, isActive, onNavigate }: { entries: SidebarEntry[]; isAc
                       animate={{ height: "auto", opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={reduce ? { duration: 0 } : tween("base")}
-                      className="overflow-hidden"
+                      className="overflow-hidden pb-2"
                     >
-                      <ul className="ml-[18px] space-y-0.5 border-l border-border py-0.5 pr-px pl-2.5">
+                      <ul className="mt-0.5 ml-[18px] space-y-0.5 border-l border-border py-0.5 pr-px pl-2.5">
                         {e.pages.map((p) => (
                           <li key={p.href}>{pageRow(p, true)}</li>
                         ))}
@@ -179,6 +180,7 @@ function Menu({ entries, isActive, onNavigate }: { entries: SidebarEntry[]; isAc
 export type AccountAction = { label: string; icon: React.ElementType; onClick: () => void };
 type AccountInfo = {
   name: string;
+  username?: string | null;
   detail: string;
   actions: AccountAction[];
   /** Look at the app as another role. */
@@ -186,7 +188,7 @@ type AccountInfo = {
 };
 
 /** The account row; its panel opens above it. */
-function Account({ name, detail, actions, viewAs }: AccountInfo) {
+function Account({ name, username, detail, actions, viewAs }: AccountInfo) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -260,9 +262,7 @@ function Account({ name, detail, actions, viewAs }: AccountInfo) {
           open && "bg-[var(--slate-5)]",
         )}
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/15 text-xs font-semibold text-[var(--indigo-11)] transition-transform duration-300 group-hover/profile:scale-105">
-          {name.trim().slice(0, 2).toUpperCase()}
-        </span>
+        <UserAvatar username={username} name={name} size={32} className="transition-transform duration-300 group-hover/profile:scale-105" />
         <span className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-sm font-medium">{name}</span>
           <span className="truncate text-xs text-muted-foreground">{detail}</span>

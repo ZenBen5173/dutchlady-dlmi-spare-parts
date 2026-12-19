@@ -58,3 +58,50 @@ describe("parseChat", () => {
     expect(parseChat("filter element")).toEqual({ type: "take", qty: 1, query: "filter element", machineId: null, stationId: null, reason: null });
   });
 });
+
+import { parseChatMulti, parseFollowUp } from "./chatParser";
+
+describe("parseChatMulti", () => {
+  it("splits several parts and shares the machine and reason", () => {
+    const d = parseChatMulti("took 2 bearing 6204 and 1 o-ring for A3S breakdown", machines, stations);
+    expect(d).toHaveLength(2);
+    expect(d[0]).toMatchObject({ type: "take", qty: 2, query: "bearing 6204", machineId: 4, reason: "Breakdown repair" });
+    expect(d[1]).toMatchObject({ type: "take", qty: 1, query: "o-ring", machineId: 4, reason: "Breakdown repair" });
+  });
+
+  it("keeps names with 'and' in them as one part", () => {
+    const d = parseChatMulti("took 2 nut and bolt set for SA30", machines);
+    expect(d).toHaveLength(1);
+    expect(d[0].query).toBe("nut bolt set");
+  });
+
+  it("mixes takes and returns", () => {
+    const d = parseChatMulti("took 2 seals, returned 1 proximity sensor", machines);
+    expect(d.map((x) => [x.type, x.qty, x.query])).toEqual([
+      ["take", 2, "seals"],
+      ["return", 1, "proximity sensor"],
+    ]);
+  });
+
+  it("does not split off a trailing quantity", () => {
+    const d = parseChatMulti("o-ring 85, 3 pcs");
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({ qty: 3, query: "o-ring 85" });
+  });
+});
+
+describe("parseFollowUp", () => {
+  it("reads short replies", () => {
+    expect(parseFollowUp("yes")).toEqual({ kind: "confirm" });
+    expect(parseFollowUp("ok both")).toEqual({ kind: "confirm" });
+    expect(parseFollowUp("cancel")).toEqual({ kind: "cancel" });
+    expect(parseFollowUp("no, make it 3")).toEqual({ kind: "qty", qty: 3 });
+    expect(parseFollowUp("actually two")).toEqual({ kind: "qty", qty: 2 });
+    expect(parseFollowUp("it was a return")).toEqual({ kind: "type", type: "return" });
+  });
+
+  it("leaves new logs alone", () => {
+    expect(parseFollowUp("took 2 bearing 6204")).toBeNull();
+    expect(parseFollowUp("o-ring")).toBeNull();
+  });
+});

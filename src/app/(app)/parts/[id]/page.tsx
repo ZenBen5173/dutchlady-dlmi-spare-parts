@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Flag, Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
+import { Flag, Loader2, Minus, Plus, Save, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MovementModal } from "@/components/MovementModal";
 import { PartImage, StatusChip, Toast } from "@/components/ui";
+import { BackLink } from "@/components/ui/back-link";
+import { HelpPopover } from "@/components/ui/help-popover";
+import { StatusBadge, usageStatus, warrantyStatus } from "@/components/ui/status-badge";
 import { MovementList } from "@/components/MovementList";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Movement, Part, PartRisk, RestockTask } from "@/lib/types";
@@ -34,24 +37,23 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
 
   const load = useCallback(async () => {
     const sb = supabaseBrowser();
-    const [p, c, m, r, t] = await Promise.all([
-      sb.from("parts").select("*").eq("id", partId).single(),
-      sb.from("part_codes").select("id, code, code_type").eq("part_id", partId).order("code_type"),
-      sb.from("stock_movements").select("*").eq("part_id", partId).order("created_at", { ascending: false }).limit(50),
-      sb.from("part_risk").select("*").eq("part_id", partId).maybeSingle(),
-      sb
-        .from("restock_tasks")
-        .select("*")
-        .eq("part_id", partId)
-        .in("status", ["alerted", "registered_in_sap", "ordered"])
-        .maybeSingle(),
-    ]);
-    setPart(p.data);
-    setForm(p.data ?? {});
-    setCodes(c.data ?? []);
-    setMoves(m.data ?? []);
-    setRisk(r.data);
-    setTask(t.data);
+    // Fire every query at once, but show each part of the page the moment its own query returns —
+    // the header, photo and stock appear as soon as the part row is back, without waiting for the
+    // history, risk view or open tasks. (Before, the whole page waited on the slowest of the five.)
+    sb.from("parts").select("*").eq("id", partId).single().then(({ data }) => {
+      setPart(data);
+      setForm(data ?? {});
+    });
+    sb.from("part_codes").select("id, code, code_type").eq("part_id", partId).order("code_type").then(({ data }) => setCodes(data ?? []));
+    sb.from("stock_movements").select("*").eq("part_id", partId).order("created_at", { ascending: false }).limit(50).then(({ data }) => setMoves(data ?? []));
+    sb.from("part_risk").select("*").eq("part_id", partId).maybeSingle().then(({ data }) => setRisk(data));
+    sb
+      .from("restock_tasks")
+      .select("*")
+      .eq("part_id", partId)
+      .in("status", ["alerted", "registered_in_sap", "ordered"])
+      .maybeSingle()
+      .then(({ data }) => setTask(data));
   }, [partId]);
 
   useEffect(() => {
@@ -129,9 +131,9 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/parts" className="inline-flex items-center gap-1 self-start text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft className="size-4" /> Parts
-      </Link>
+      <div className="self-start">
+        <BackLink fallback="/parts" label="Parts" />
+      </div>
 
       <div className="card flex flex-col gap-4 p-4 sm:flex-row">
         <div className="flex min-w-0 flex-1 gap-4">
@@ -164,7 +166,7 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
             </button>
           </div>
           {task ? (
-            <Link href="/tasks" className="rounded-lg bg-amber-50 p-2.5 text-center text-sm text-amber-800">
+            <Link href={`/purchasing/orders?part=${partId}`} className="rounded-lg bg-amber-50 p-2.5 text-center text-sm text-amber-800">
               Restock task: <b className="font-semibold">{TASK_LABEL[task.status]}</b>
             </Link>
           ) : (
@@ -179,20 +181,34 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
       {/* on a phone these stack with the history, and the long settings form comes last */}
       <div className="contents lg:grid lg:grid-cols-3 lg:gap-4">
         <div className="card p-4">
-          <h2 className="mb-3 section-title">Usage & prediction</h2>
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            <h2 className="section-title">Usage & prediction</h2>
+            {risk && <StatusBadge status={usageStatus({ stock_status: part.stock_status, risk_level: risk.risk_level, events: risk.events })} />}
+            <HelpPopover label="What do these statuses mean?">
+              <p><strong>Order now</strong> / <strong>Reorder soon</strong>: stock will run out before, or soon after, a new order could arrive.</p>
+              <p><strong>On track</strong>: enough stock for the way it is used.</p>
+              <p><strong>No movement</strong>: nothing taken yet and stock is sitting.</p>
+              <p><strong>Out of stock</strong> / <strong>Qty unknown</strong>: none left, or it needs a stock count.</p>
+            </HelpPopover>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <StatTile label="Lasts" value={risk?.days_of_cover != null ? `${Math.round(risk.days_of_cover)} days` : "—"} sub={risk?.runout_date ? fmtDate(risk.runout_date) : undefined} />
+            <StatTile label="Used per week" value={risk && risk.events > 0 ? (risk.daily_rate * 7).toFixed(1) : "—"} sub={risk && risk.events > 0 ? part.unit : undefined} />
+            <StatTile label="Lead time" value={`${risk?.lead_time_days ?? part.lead_time_days ?? "—"} days`} />
+            <StatTile label="Reorder at" value={String(risk?.suggested_reorder_point ?? part.reorder_point ?? "—")} />
+          </div>
           {risk && risk.events > 0 ? (
-            <dl className="space-y-1.5 text-sm">
-              <Row k="Withdrawals logged" v={`${risk.events} (${risk.total_out} ${part.unit})`} />
-              <Row k="Last used" v={fmtDate(risk.last_out)} />
-              <Row k="Avg use per week" v={(risk.daily_rate * 7).toFixed(2)} />
-              <Row k="Days of cover" v={risk.days_of_cover ?? "—"} />
-              <Row k="Expected run-out" v={fmtDate(risk.runout_date)} />
-              <Row k="Lead time" v={`${risk.lead_time_days} days`} />
-              <Row k="Suggested reorder point" v={risk.suggested_reorder_point} />
-              <Row k="Risk" v={<span className="font-semibold capitalize">{risk.risk_level}</span>} />
-            </dl>
+            <>
+              <p className="mt-3 text-xs text-muted-foreground">
+                {risk.events} withdrawal{risk.events === 1 ? "" : "s"} logged ({risk.total_out} {part.unit})
+                {risk.last_out ? `, last used ${fmtDate(risk.last_out)}` : ""}.
+              </p>
+              <WeeklyUsage moves={moves} />
+            </>
+          ) : risk ? (
+            <p className="mt-3 text-sm text-muted-foreground">No withdrawals logged yet.</p>
           ) : (
-            <p className="text-sm text-slate-500">No withdrawals logged yet.</p>
+            <p className="mt-3 text-xs text-muted-foreground">Loading usage…</p>
           )}
           <Equivalents partId={partId} sourcing={part.sourcing} />
         </div>
@@ -203,7 +219,7 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
             {codes.map((c) => (
               <li key={c.id} className="flex items-center gap-2 text-sm">
                 <span className="tabular-nums">{c.code}</span>
-                <span className="chip bg-slate-100 text-slate-600 ring-slate-200">{c.code_type}</span>
+                <span className="chip bg-slate-100 text-slate-600 ring-slate-200">{c.code_type === "sap" ? "other" : c.code_type}</span>
                 {editable && c.code !== part.code && (
                   <button className="ml-auto text-slate-400 hover:text-red-600" onClick={() => removeCode(c.id)} aria-label="Remove code">
                     <Trash2 className="size-4" />
@@ -223,7 +239,6 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
               <select className="input w-28 shrink-0" value={newCode.code_type} onChange={(e) => setNewCode({ ...newCode, code_type: e.target.value })}>
                 <option value="maker">maker</option>
                 <option value="supplier">supplier</option>
-                <option value="sap">SAP</option>
                 <option value="other">other</option>
               </select>
               <button className="btn-secondary" onClick={addCode}>
@@ -259,6 +274,9 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
             </Field>
             <Field label="Warranty (months)">
               <input className="input" type="number" value={form.warranty_months ?? ""} onChange={(e) => setForm({ ...form, warranty_months: num(e.target.value) })} />
+              <div className="mt-1.5">
+                <StatusBadge status={warrantyStatus(part.warranty_months, risk?.last_out)} />
+              </div>
             </Field>
             <Field label="Supplier" wide>
               <select className="input" value={form.supplier_id ?? ""} onChange={(e) => setForm({ ...form, supplier_id: num(e.target.value) })}>
@@ -355,11 +373,37 @@ function Facts({ part, machine, station, className }: { part: Part; machine: str
     </dl>
   );
 }
-function Row({ k, v }: { k: string; v: React.ReactNode }) {
+function StatTile({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
   return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-slate-500">{k}</dt>
-      <dd className="text-right font-medium tabular-nums">{v}</dd>
+    <div className="rounded-xl bg-muted/60 p-3">
+      <div className="text-xl font-semibold tabular-nums">{value}</div>
+      {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
+      <div className="mt-0.5 text-xs text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+/** A tiny bar chart of how much was taken each week, for the last 12 weeks, from recent movements. */
+function WeeklyUsage({ moves }: { moves: Movement[] }) {
+  const weeks = 12;
+  const now = Date.now();
+  const buckets = new Array(weeks).fill(0) as number[];
+  for (const m of moves) {
+    if (m.type !== "take") continue;
+    const age = Math.floor((now - new Date(m.created_at).getTime()) / (7 * 86400000));
+    if (age >= 0 && age < weeks) buckets[weeks - 1 - age] += Math.abs(m.qty);
+  }
+  if (buckets.every((b) => b === 0)) return null;
+  const max = Math.max(1, ...buckets);
+  return (
+    <div className="mt-3">
+      <div className="mb-1 text-xs text-muted-foreground">Taken per week (last 12 weeks)</div>
+      <svg viewBox={`0 0 ${weeks * 10} 28`} preserveAspectRatio="none" className="h-8 w-full" aria-hidden>
+        {buckets.map((b, i) => {
+          const h = (b / max) * 26;
+          return <rect key={i} x={i * 10 + 1} y={28 - h} width={8} height={Math.max(h, b > 0 ? 1.5 : 0)} rx={1} className="fill-brand-500" />;
+        })}
+      </svg>
     </div>
   );
 }

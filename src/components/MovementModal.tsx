@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Minus, Plus } from "lucide-react";
+import { Loader2, Mic, Minus, Plus, Square } from "lucide-react";
 import { Modal } from "./ui";
-import { REASONS } from "@/lib/chatParser";
+import { REASONS, parseChat } from "@/lib/chatParser";
+import { useSpeech } from "@/lib/useSpeech";
 import { useApp } from "./AppProvider";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part } from "@/lib/types";
@@ -47,6 +48,26 @@ export function MovementModal({
     setError(null);
   }, [open, parts, initialType]);
 
+  // say it instead of filling it in: "took 2 for A3S breakdown" sets take, 2, the machine and the reason
+  const [heard, setHeard] = useState("");
+  const speech = useSpeech({
+    onWords: setHeard,
+    onDone: (said) => {
+      const d = parseChat(said, machines, stations);
+      setType(d.type);
+      if (/\d|one|two|three|four|five|six|satu|dua|tiga|empat|lima/i.test(said)) setQty(Object.fromEntries(parts.map((p) => [p.id, d.qty])));
+      if (d.machineId != null) setMachineId(d.machineId);
+      if (d.stationId != null) setStationId(d.stationId);
+      if (d.reason) setReason(d.reason);
+      if (d.machineId != null || d.reason) setQuick(false);
+      const left = d.query.replace(/\bpcs?\b/gi, "").trim();
+      if (left) setNote(left);
+    },
+  });
+  useEffect(() => {
+    if (!open) setHeard("");
+  }, [open]);
+
   const stationOptions = useMemo(
     () => stations.filter((s) => machineId === "" || s.machine_id === machineId),
     [stations, machineId],
@@ -88,6 +109,23 @@ export function MovementModal({
 
   return (
     <Modal open={open} onClose={onClose} title={parts.length > 1 ? `${parts.length} parts selected` : "Update stock"}>
+      {speech.supported && (
+        <button
+          type="button"
+          onClick={speech.listening ? speech.stop : speech.start}
+          className={cn(
+            "mb-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed px-3 py-2 text-left text-sm",
+            speech.listening ? "border-red-300 bg-red-50 text-red-700" : "border-slate-300 text-slate-600 hover:bg-slate-50",
+          )}
+        >
+          {speech.listening ? <Square className="size-4 shrink-0 fill-current" /> : <Mic className="size-4 shrink-0" />}
+          <span className="min-w-0 flex-1 truncate">
+            {speech.listening ? heard || "Listening…" : heard ? `Heard: “${heard}”` : "Say it instead, e.g. “took 2 for A3S breakdown”"}
+          </span>
+        </button>
+      )}
+      {speech.error && <p className="-mt-2 mb-3 text-xs text-red-600">{speech.error}</p>}
+
       <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
         {(["take", "return"] as const).map((t) => (
           <button

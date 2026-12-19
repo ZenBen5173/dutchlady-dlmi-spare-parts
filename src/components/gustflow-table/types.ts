@@ -175,6 +175,17 @@ export interface ColumnDef {
   width?: number;
   /** Takes a share of the room left over on a wide screen (until someone sets its width). */
   grow?: boolean;
+  /**
+   * Horizontal alignment of the header label and the cell values. Defaults to
+   * left for most types and right for `number`; set it to override, e.g. to
+   * centre a short numeric column so each value sits under its heading.
+   */
+  align?: "left" | "center" | "right";
+  /**
+   * A short explanation shown behind a question-mark icon next to the header
+   * label (hover or click). A plain string is wrapped in a paragraph.
+   */
+  help?: ReactNode;
   actions?: ActionDef[];
   renderCell?: (value: unknown, row: Record<string, unknown>) => ReactNode;
   /**
@@ -221,7 +232,7 @@ export interface CatalogueDef {
   fields?: string[];
   chips?: (row: Record<string, unknown>) => CatalogueChip[];
   /** A corner ribbon that opens to its word on hover, e.g. "Clearance". */
-  ribbon?: (row: Record<string, unknown>) => { text: string; color?: string } | undefined;
+  ribbon?: (row: Record<string, unknown>) => { text: string; color?: string; icon?: import("react").ComponentType<{ className?: string }> } | undefined;
   /** One button that rises in when the card is hovered. */
   action?: { label: string; doneLabel?: string; icon?: ReactNode; onClick: (row: Record<string, unknown>) => void };
   /** Which view opens first. Default "catalogue". */

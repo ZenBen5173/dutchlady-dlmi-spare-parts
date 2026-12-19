@@ -1,42 +1,181 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Loader2, UserPlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Copy, KeyRound, Loader2, Mail, Pencil, UserPlus } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { Empty, Modal, PageHeader, Toast } from "@/components/ui";
+import { DataTable } from "@/components/gustflow-table/DataTable";
+import type { ColumnDef } from "@/components/gustflow-table/types";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Profile, type Role } from "@/lib/types";
-import { cn, errMsg, fmtDate } from "@/lib/utils";
+import { cn, errMsg } from "@/lib/utils";
 
 const ROLES: Role[] = ["technician", "storekeeper", "buyer", "admin"];
 
+const ROLE_TONE: Record<Role, string> = {
+  admin: "bg-purple-100 text-purple-800 ring-purple-200",
+  buyer: "bg-sky-100 text-sky-800 ring-sky-200",
+  storekeeper: "bg-emerald-100 text-emerald-800 ring-emerald-200",
+  technician: "bg-slate-100 text-slate-600 ring-slate-200",
+};
+
+/** One readable temporary password, e.g. "Dlmi-k3n9-x7qp" (always 8+ chars). */
+function tempPassword() {
+  const chunk = () => Math.random().toString(36).slice(2, 6);
+  return `Dlmi-${chunk()}-${chunk()}`;
+}
+
+type UserRow = {
+  id: string;
+  s: Profile;
+  name: string;
+  username: string;
+  email: string;
+  role: Role;
+  active: string;
+};
+
 export default function UsersPage() {
   const { can, profile: me } = useApp();
-  const [users, setUsers] = useState<Profile[]>([]);
+  const [users, setUsers] = useState<Profile[] | null>(null);
+  const [emailOk, setEmailOk] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Profile | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
   const load = useCallback(async () => {
     const { data } = await supabaseBrowser().from("profiles").select("*").order("role").order("full_name");
-    setUsers(data ?? []);
+    const rows = data ?? [];
+    // The email column is optional (migration 0013). If it isn't there yet, hide the field rather than error.
+    if (rows.length) setEmailOk(Object.prototype.hasOwnProperty.call(rows[0], "email"));
+    setUsers(rows);
   }, []);
   useEffect(() => {
     load();
   }, [load]);
 
+  const say = useCallback((msg: string, ok = true) => setToast({ msg, ok }), []);
+
+  const setActive = useCallback(
+    async (u: Profile, active: boolean) => {
+      const { error } = await supabaseBrowser().from("profiles").update({ active }).eq("id", u.id);
+      say(error ? errMsg(error) : active ? `${u.full_name} can sign in` : `${u.full_name} blocked`, !error);
+      load();
+    },
+    [load, say],
+  );
+
+  const data: UserRow[] = useMemo(
+    () =>
+      (users ?? []).map((u) => ({
+        id: u.id,
+        s: u,
+        name: u.full_name,
+        username: u.username,
+        email: u.email ?? "",
+        role: u.role,
+        active: u.active ? "active" : "inactive",
+      })),
+    [users],
+  );
+
+  const columns: ColumnDef[] = useMemo(
+    () => ([
+      {
+        key: "name",
+        label: "Name",
+        type: "text",
+        sortable: true,
+        filterable: true,
+        width: 240,
+        grow: true,
+        renderCell: (_v, row) => {
+          const u = (row as UserRow).s;
+          return (
+            <div className="flex min-w-0 items-center gap-2.5">
+              <UserAvatar username={u.username} name={u.full_name} size={32} />
+              <span className="min-w-0">
+                <span className="block truncate font-medium">
+                  {u.full_name}
+                  {u.id === me.id && <span className="ml-1.5 text-xs font-normal text-slate-400">you</span>}
+                </span>
+              </span>
+            </div>
+          );
+        },
+      },
+      { key: "username", label: "Sign-in name", type: "text", sortable: true, filterable: true, width: 150, icon: "user", renderCell: (v) => <span className="tabular-nums">{String(v)}</span> },
+      {
+        key: "email",
+        label: "Email",
+        type: "text",
+        sortable: true,
+        filterable: true,
+        width: 220,
+        icon: "mail",
+        help: "Contact email for password resets and notices. It is not the sign-in name.",
+        renderCell: (v) => (v ? String(v) : <span className="text-slate-400">—</span>),
+      },
+      {
+        key: "role",
+        label: "Role",
+        type: "select",
+        sortable: true,
+        filterable: true,
+        width: 150,
+        icon: "shield",
+        options: ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] })),
+        renderCell: (_v, row) => {
+          const u = (row as UserRow).s;
+          return <span className={cn("chip", ROLE_TONE[u.role])}>{ROLE_LABEL[u.role]}</span>;
+        },
+      },
+      {
+        key: "active",
+        label: "Active",
+        type: "select",
+        align: "center",
+        sortable: true,
+        filterable: true,
+        width: 110,
+        options: [
+          { value: "active", label: "Active" },
+          { value: "inactive", label: "Blocked" },
+        ],
+        help: "Turn off to stop someone signing in without deleting their account.",
+        renderCell: (_v, row) => {
+          const u = (row as UserRow).s;
+          return (
+            <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
+              <Switch checked={u.active} disabled={u.id === me.id} onChange={(v) => setActive(u, v)} label={u.active ? "Active" : "Blocked"} />
+            </div>
+          );
+        },
+      },
+      {
+        key: "action",
+        label: "",
+        type: "text",
+        sortable: false,
+        filterable: false,
+        width: 90,
+        renderCell: (_v, row) => (
+          <button
+            className="btn-secondary whitespace-nowrap px-2.5 py-1 text-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditing((row as UserRow).s);
+            }}
+          >
+            <Pencil className="size-3.5" /> Edit
+          </button>
+        ),
+      },
+    ] as ColumnDef[]).filter((c) => emailOk || c.key !== "email"),
+    [me.id, setActive, emailOk],
+  );
+
   if (!can("admin")) return <Empty title="Admins only" />;
-
-  async function update(u: Profile, patch: Partial<Profile>) {
-    const { error } = await supabaseBrowser().from("profiles").update(patch).eq("id", u.id);
-    setToast(error ? { msg: errMsg(error), ok: false } : { msg: "Saved", ok: true });
-    load();
-  }
-
-  async function resetPw(u: Profile) {
-    const pw = prompt(`New password for ${u.username} (at least 8 characters)`);
-    if (!pw) return;
-    const { error } = await supabaseBrowser().rpc("admin_set_password", { p_user_id: u.id, p_password: pw });
-    setToast(error ? { msg: errMsg(error), ok: false } : { msg: "Password changed", ok: true });
-  }
 
   return (
     <div>
@@ -48,66 +187,171 @@ export default function UsersPage() {
           </button>
         }
       />
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead>
-            <tr className="table-head">
-              <th className="px-4 py-2">Name</th>
-              <th className="px-2 py-2">Sign-in name</th>
-              <th className="px-2 py-2">Role</th>
-              <th className="px-2 py-2">Active</th>
-              <th className="px-2 py-2">Added</th>
-              <th className="px-4 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id} className={cn("border-b border-slate-100 last:border-0", !u.active && "opacity-50")}>
-                <td className="px-4 py-2 font-medium">{u.full_name}</td>
-                <td className="px-2 py-2 text-xs">{u.username}</td>
-                <td className="px-2 py-2">
-                  <select
-                    className="rounded-lg border border-slate-300 px-2 py-1"
-                    value={u.role}
-                    disabled={u.id === me.id}
-                    onChange={(e) => update(u, { role: e.target.value as Role })}
-                  >
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABEL[r]}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-2 py-2">
-                  <input type="checkbox" checked={u.active} disabled={u.id === me.id} onChange={(e) => update(u, { active: e.target.checked })} />
-                </td>
-                <td className="px-2 py-2 text-slate-500">{fmtDate(u.created_at)}</td>
-                <td className="px-4 py-2 text-right">
-                  <button className="btn-secondary px-3 py-1.5" onClick={() => resetPw(u)}>
-                    <KeyRound className="size-4" /> Password
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <AddUser
-        open={adding}
-        onClose={() => setAdding(false)}
-        onDone={(msg, ok) => {
-          setToast({ msg, ok });
-          load();
-        }}
+      {!emailOk && (
+        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Email is turned off until the database is updated (migration 0013). You can still manage names, roles and sign-in.
+        </p>
+      )}
+      <DataTable
+        columns={columns}
+        data={data}
+        viewId="dlmi-users"
+        titleKey="name"
+        onRowClick={(row) => setEditing((row as UserRow).s)}
+        loading={users === null}
+        canChangeType={false}
+        pageSize={25}
+        paginated
+        exportable="dlmi-users"
+        emptyState={
+          <div className="card px-6 py-12 text-center text-sm text-muted-foreground">
+            <p className="font-semibold text-foreground">No users yet</p>
+          </div>
+        }
+      />
+      <AddUser open={adding} emailOk={emailOk} onClose={() => setAdding(false)} onDone={(msg, ok) => { say(msg, ok); load(); }} />
+      <EditUser
+        user={editing}
+        selfId={me.id}
+        emailOk={emailOk}
+        onClose={() => setEditing(null)}
+        onDone={(msg, ok) => { say(msg, ok); load(); }}
       />
       <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
     </div>
   );
 }
 
-function AddUser({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
-  const [f, setF] = useState({ username: "", full_name: "", role: "technician" as Role, password: "" });
+/** A small on/off switch — no square checkbox. */
+function Switch({ checked, disabled, onChange, label }: { checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-40",
+        checked ? "bg-brand-600" : "bg-slate-300",
+      )}
+    >
+      <span className={cn("inline-block size-4 transform rounded-full bg-white shadow transition-transform", checked ? "translate-x-4" : "translate-x-0.5")} />
+    </button>
+  );
+}
+
+function EditUser({ user, selfId, emailOk, onClose, onDone }: { user: Profile | null; selfId: string; emailOk: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
+  const [f, setF] = useState({ full_name: "", email: "", role: "technician" as Role, active: true });
+  const [busy, setBusy] = useState(false);
+  const [newPw, setNewPw] = useState<string | null>(null);
+  const isSelf = user?.id === selfId;
+
+  useEffect(() => {
+    if (user) {
+      setF({ full_name: user.full_name, email: user.email ?? "", role: user.role, active: user.active });
+      setNewPw(null);
+    }
+  }, [user]);
+
+  if (!user) return null;
+
+  async function save() {
+    setBusy(true);
+    const patch: Record<string, unknown> = { full_name: f.full_name, role: isSelf ? user!.role : f.role, active: isSelf ? user!.active : f.active };
+    if (emailOk) patch.email = f.email || null;
+    const { error } = await supabaseBrowser().from("profiles").update(patch).eq("id", user!.id);
+    setBusy(false);
+    if (error) return onDone(errMsg(error), false);
+    onClose();
+    onDone(`${f.full_name} saved`, true);
+  }
+
+  async function reset() {
+    const pw = tempPassword();
+    const { error } = await supabaseBrowser().rpc("admin_set_password", { p_user_id: user!.id, p_password: pw });
+    if (error) return onDone(errMsg(error), false);
+    setNewPw(pw);
+  }
+
+  const mailto = `mailto:${encodeURIComponent(f.email)}?subject=${encodeURIComponent("Your DLMI Spare Parts password")}&body=${encodeURIComponent(
+    `Hi ${f.full_name},\n\nYour sign-in name is "${user.username}" and your new temporary password is:\n\n${newPw ?? ""}\n\nPlease sign in and change it.\n`,
+  )}`;
+
+  return (
+    <Modal open={!!user} onClose={onClose} title={`Edit ${user.full_name}`}>
+      <div className="space-y-3">
+        <div>
+          <label className="label">Full name</label>
+          <input className="input" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
+        </div>
+        <div>
+          <label className="label">Sign-in name</label>
+          <input className="input bg-slate-50 text-slate-500" value={user.username} disabled />
+        </div>
+        {emailOk && (
+          <div>
+            <label className="label">Email</label>
+            <input className="input" type="email" placeholder="name@company.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          </div>
+        )}
+        <div>
+          <label className="label">Role</label>
+          <select className="input" value={f.role} disabled={isSelf} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </select>
+          {isSelf && <p className="mt-1 text-xs text-slate-400">You cannot change your own role.</p>}
+        </div>
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2">
+          <div>
+            <div className="text-sm font-medium">Active</div>
+            <div className="text-xs text-slate-500">Can sign in</div>
+          </div>
+          <Switch checked={f.active} disabled={isSelf} onChange={(v) => setF({ ...f, active: v })} label="Active" />
+        </div>
+
+        <div className="rounded-lg border border-slate-200 p-3">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium">Reset password</div>
+            <button className="btn-secondary px-2.5 py-1 text-xs" onClick={reset}>
+              <KeyRound className="size-3.5" /> Generate
+            </button>
+          </div>
+          {newPw ? (
+            <div className="mt-2">
+              <div className="flex items-center gap-2">
+                <code className="flex-1 rounded-md bg-slate-100 px-2.5 py-1.5 text-sm tracking-wide">{newPw}</code>
+                <button className="btn-secondary px-2.5 py-1.5" title="Copy" onClick={() => navigator.clipboard?.writeText(newPw)}>
+                  <Copy className="size-4" />
+                </button>
+                {f.email && (
+                  <a className="btn-secondary px-2.5 py-1.5" title="Send by email" href={mailto}>
+                    <Mail className="size-4" />
+                  </a>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">Shown once. Copy it or email it now — give it to {f.full_name.split(" ")[0]} to sign in, then they can change it.</p>
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-slate-500">Makes a new temporary password to hand over. The old one stops working straight away.</p>
+          )}
+        </div>
+
+        <button className="btn-primary w-full" disabled={busy} onClick={save}>
+          {busy && <Loader2 className="size-4 animate-spin" />} Save changes
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function AddUser({ open, emailOk, onClose, onDone }: { open: boolean; emailOk: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
+  const [f, setF] = useState({ username: "", full_name: "", email: "", role: "technician" as Role, password: "" });
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -116,15 +360,19 @@ function AddUser({ open, onClose, onDone }: { open: boolean; onClose: () => void
       return;
     }
     setBusy(true);
-    const { error } = await supabaseBrowser().rpc("admin_create_user", {
+    const sb = supabaseBrowser();
+    const { data: newId, error } = await sb.rpc("admin_create_user", {
       p_username: f.username,
       p_full_name: f.full_name,
       p_role: f.role,
       p_password: f.password,
     });
+    if (!error && emailOk && f.email && newId) {
+      await sb.from("profiles").update({ email: f.email }).eq("id", newId as string);
+    }
     setBusy(false);
     if (!error) {
-      setF({ username: "", full_name: "", role: "technician", password: "" });
+      setF({ username: "", full_name: "", email: "", role: "technician", password: "" });
       onClose();
     }
     onDone(error ? errMsg(error) : `${f.full_name} added`, !error);
@@ -140,6 +388,12 @@ function AddUser({ open, onClose, onDone }: { open: boolean; onClose: () => void
           <label className="label">Sign-in name</label>
           <input className="input" required autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
         </div>
+        {emailOk && (
+          <div>
+            <label className="label">Email</label>
+            <input className="input" type="email" placeholder="name@company.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          </div>
+        )}
         <div>
           <label className="label">Role</label>
           <select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>

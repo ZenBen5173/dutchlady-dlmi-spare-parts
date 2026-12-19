@@ -4,7 +4,8 @@ import { Download, PackagePlus, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { downloadCsv, errMsg, fmtDate } from "@/lib/utils";
-import { Loading, PartCell, Pill, Table, daysFromToday, money, td } from "./common";
+import { HelpPopover } from "@/components/ui/help-popover";
+import { Loading, PartCell, Pill, Table, TabHeader, daysFromToday, money, td } from "./common";
 
 interface Cycle {
   part_id: number;
@@ -151,6 +152,13 @@ export function KitsTab({ toast }: { toast: (m: string, ok?: boolean) => void })
   const editable = can("storekeeper", "buyer", "admin");
   return (
     <div className="space-y-6">
+      <TabHeader
+        title="Parts used together"
+        line="Parts that are usually replaced at the same time, so you can keep them as a kit or order them together."
+      >
+        <p>We look for parts taken out on the same day for the same machine again and again.</p>
+        <p>The more often they appear together, the stronger the match.</p>
+      </TabHeader>
       <div>
         <h3 className="mb-3 section-title">Kits</h3>
         <div className="grid gap-3 md:grid-cols-2">
@@ -254,6 +262,13 @@ export function DeadStockTab() {
   const total = (rows ?? []).reduce((s, r) => s + Number(r.value_tied_up), 0);
   return (
     <div>
+      <TabHeader
+        title="Dead stock"
+        line="Parts that have not been used for a long time, and the money tied up in them on the shelf."
+      >
+        <p>We count how long it has been since each part was last taken out.</p>
+        <p>Parts with no stock movement in our records show <strong>No movement</strong> — which may only mean the paper logbook did not record it.</p>
+      </TabHeader>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <select className="input w-auto" value={days} onChange={(e) => setDays(Number(e.target.value))}>
           <option value={180}>Not used for 6 months</option>
@@ -272,7 +287,17 @@ export function DeadStockTab() {
       {!rows ? (
         <Loading />
       ) : (
-        <Table head={["Part", "Bin", "Machine", "Qty", "Last used", "Value"]} empty={rows.length === 0}>
+        <Table
+          head={[
+            "Part",
+            "Bin",
+            "Machine",
+            "Qty",
+            <>Last used <HelpPopover label="What does Last used mean?" iconClassName="size-3.5"><p>The date this part was last taken out, and how long ago. <strong>No movement</strong> means there is no withdrawal for it in our records.</p></HelpPopover></>,
+            "Value",
+          ]}
+          empty={rows.length === 0}
+        >
           {rows.slice(0, 200).map((r) => (
             <tr key={r.part_id}>
               <td className={td}>
@@ -283,7 +308,7 @@ export function DeadStockTab() {
                 {r.machine ?? "—"} {!r.machine_in_use && <Pill tone="red">not in use</Pill>}
               </td>
               <td className={td}>{r.qty_on_hand}</td>
-              <td className={`${td} whitespace-nowrap`}>{r.last_used ? `${fmtDate(r.last_used)} (${r.days_idle} d)` : "Never in records"}</td>
+              <td className={`${td} whitespace-nowrap`}>{r.last_used ? `${fmtDate(r.last_used)} (${r.days_idle} d)` : <span className="text-slate-400">No movement</span>}</td>
               <td className={`${td} whitespace-nowrap`}>{money(r.value_tied_up, r.price_estimated)}</td>
             </tr>
           ))}

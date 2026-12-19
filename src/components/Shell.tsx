@@ -19,7 +19,6 @@ import {
   BookOpen,
   Settings,
   ShieldCheck,
-  SquareUser,
 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
@@ -41,7 +40,7 @@ const PAGES: Record<string, Page> = {
   "/parts": { label: "Parts", icon: Boxes },
   "/count": { label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
   "/history": { label: "History", icon: History },
-  "/tasks": { label: "Restock", icon: ClipboardList },
+  "/purchasing/orders": { label: "Restock", icon: ClipboardList },
   "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
   "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
   "/procedures": { label: "Procedures", icon: BookOpen },
@@ -52,12 +51,11 @@ const PAGES: Record<string, Page> = {
 const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Dashboard", icon: BarChart3, hrefs: ["/dashboard"] },
   { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/history"] },
-  { label: "My work", icon: SquareUser, hrefs: ["/tasks"] },
-  { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
+  { label: "Purchasing", icon: CalendarRange, hrefs: ["/purchasing/orders", "/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
-const MOBILE_TABS = ["/parts", "/history", "/tasks", "/dashboard"];
+const MOBILE_TABS = ["/parts", "/history", "/purchasing/orders", "/dashboard"];
 
 const LOGO = (
   <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
@@ -96,7 +94,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSidebar]);
 
-  const counts: Record<string, number> = useMemo(() => ({ "/history": pending, "/tasks": openTasks }), [pending, openTasks]);
+  const counts: Record<string, number> = useMemo(() => ({ "/history": pending, "/purchasing/orders": openTasks }), [pending, openTasks]);
   const entries = useMemo<SidebarEntry[]>(
     () =>
       MENU.flatMap((g): SidebarEntry[] => {
@@ -121,7 +119,8 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
         sb
           .from("restock_tasks")
           .select("id", { count: "exact", head: true })
-          .in("status", ["alerted", "registered_in_sap", "ordered"]),
+          .in("status", ["alerted", "registered_in_sap"])
+          .is("order_id", null),
       ]);
       setUnread(n.count ?? 0);
       setPending(p.count ?? 0);
@@ -179,6 +178,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
       }}
       account={{
         name: profile.full_name,
+        username: profile.username,
         viewAs:
           ownRole === "admin"
             ? {

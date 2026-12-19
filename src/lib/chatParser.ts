@@ -125,3 +125,74 @@ export function parseChat(input: string, machines: Named[] = [], stations: Named
     reason: type === "return" ? null : reason,
   };
 }
+
+const NEW_ITEM =
+  /^(?:(?:took|take|used|use|grab(?:bed)?|got|ambil|guna|return(?:ed)?|put\s+back|also)\s+)?(?:\d{1,3}(?=\s|x|$)|one|two|three|four|five|six|satu|dua|tiga|empat|lima|a|an)\b/i;
+const TAKE_WORDS = /\b(took|take|taking|used|use|grab(?:bed)?|got|ambil|guna)\b/i;
+
+/**
+ * Splits one message that names several parts ("took 2 seals and 1 bearing for A3S, returned 1 sensor") into one
+ * draft per part. A piece only starts a new part when it begins with a quantity, so names like "nut and bolt" stay
+ * together. Machine, station and reason said once apply to every part that does not name its own, and "returned"
+ * carries on to the next parts until "took" appears again.
+ */
+export function parseChatMulti(input: string, machines: Named[] = [], stations: Named[] = []): ChatDraft[] {
+  // a bare small number in front of a word is a quantity here ("1 o-ring", "2 seals"), as people say it out loud
+  // (up to 20, so a size like "85 o-ring" is left alone)
+  const leadQty = (s: string) =>
+    s.replace(/^(\s*(?:(?:took|take|used|ambil|returned|also)\s+)?)(\d{1,2})\s+(?!(?:x|pcs?|pieces?|units?|nos?|ea|biji|unit)\b)(?=[a-z])/i, (all, pre, n) =>
+      Number(n) <= 20 ? `${pre}${n} pcs ` : all,
+    );
+  const whole = parseChat(leadQty(input), machines, stations);
+  const pieces = input.split(/\s*(?:,|;|&|\band\b|\bplus\b|\bdan\b|\bthen\b)\s*/i).filter((p) => p.trim());
+  // join pieces that do not start a new part back onto the one before
+  const groups: string[] = [];
+  for (const p of pieces) {
+    if (!groups.length || !NEW_ITEM.test(p.trim())) {
+      if (groups.length) groups[groups.length - 1] += ` ${p}`;
+      else groups.push(p);
+    } else groups.push(p);
+  }
+  // a piece that holds no part words ("3 pcs", "for A3S breakdown") belongs to the one before
+  const parts: string[] = [];
+  for (const g of groups) {
+    if (parts.length && !parseChat(leadQty(g), machines, stations).query) parts[parts.length - 1] += ` ${g}`;
+    else parts.push(leadQty(g));
+  }
+  if (parts.length < 2) return [whole];
+
+  let type: ChatDraft["type"] = TAKE_WORDS.test(parts[0]) || !RETURN_WORDS.test(parts[0]) ? "take" : "return";
+  return parts
+    .map((p) => {
+      const d = parseChat(p, machines, stations);
+      type = RETURN_WORDS.test(p) ? "return" : TAKE_WORDS.test(p) ? "take" : type;
+      const machineId = d.machineId ?? whole.machineId;
+      return {
+        ...d,
+        type,
+        machineId,
+        stationId: d.stationId ?? (machineId === whole.machineId ? whole.stationId : null),
+        reason: type === "return" ? null : (d.reason ?? whole.reason),
+      };
+    })
+    .filter((d) => d.query);
+}
+
+export type FollowUp = { kind: "confirm" } | { kind: "cancel" } | { kind: "qty"; qty: number } | { kind: "type"; type: ChatDraft["type"] };
+
+/**
+ * Short replies to a part the bot just suggested: "yes", "cancel", "make it 3", "no, it was a return".
+ * Returns null for anything else, which is then read as a new log.
+ */
+export function parseFollowUp(input: string): FollowUp | null {
+  const t = input.trim().toLowerCase().replace(/[.!?]+$/, "");
+  if (t.split(/\s+/).length > 6) return null;
+  if (/^(yes|yeah|yep|ya|ok|okay|confirm|correct|right|betul|sure|save|save it|log it|done|go|go ahead)(\s+(please|pls|thanks|both|all|that|it))*$/.test(t))
+    return { kind: "confirm" };
+  if (/^(no[, ]+)?(cancel|cancel it|never\s*mind|forget it|scrap that|batal|delete that|wrong)$/.test(t)) return { kind: "cancel" };
+  if (/^(no[, ]+)?(it was |it's |its )?(a )?return(ed)?$/.test(t)) return { kind: "type", type: "return" };
+  if (/^(no[, ]+)?(it was |it's |its )?(a )?(take|took)$/.test(t)) return { kind: "type", type: "take" };
+  const m = t.match(/^(?:no[, ]+)?(?:make it|change (?:it )?to|actually|it was|it's|should be|only|i mean)?\s*(\d{1,3}|one|two|three|four|five|six|satu|dua|tiga|empat|lima)\s*(?:pcs?|pieces?|units?|x|biji)?$/);
+  if (m) return { kind: "qty", qty: Math.max(1, Number(m[1]) || WORD_NUM[m[1]]) };
+  return null;
+}

@@ -119,6 +119,35 @@ export function usePartSearch(id: string) {
       // storage unavailable or corrupt: start empty
     }
   }, [recentKey]);
+
+  // The search text and chosen filters, kept for this tab so the browser Back button returns to the
+  // same view. Read after mount (not during render) so the server and first client render still match;
+  // a ?bin in the URL still wins, since that comes from a scanned shelf label.
+  const filtersKey = `dlmi-${id}-filters`;
+  const filtersLoaded = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(filtersKey);
+      if (raw) {
+        const f = JSON.parse(raw) as { q?: string; machineId?: number | ""; stationId?: number | ""; status?: string };
+        if (typeof f.q === "string") setQ(f.q);
+        if (f.machineId === "" || typeof f.machineId === "number") setMachineId(f.machineId);
+        if (f.stationId === "" || typeof f.stationId === "number") setStationId(f.stationId);
+        if (typeof f.status === "string") setStatus(f.status as StockStatus | "");
+      }
+    } catch {
+      // unreadable: start with empty filters
+    }
+    filtersLoaded.current = true;
+  }, [filtersKey]);
+  useEffect(() => {
+    if (!filtersLoaded.current) return;
+    try {
+      sessionStorage.setItem(filtersKey, JSON.stringify({ q, machineId, stationId, status }));
+    } catch {
+      // storage full or blocked: filters just won't be remembered
+    }
+  }, [filtersKey, q, machineId, stationId, status]);
   const remember = (text: string) => {
     if (!text) return;
     const next = [text, ...recent.filter((x) => x.toLowerCase() !== text.toLowerCase())].slice(0, 8);

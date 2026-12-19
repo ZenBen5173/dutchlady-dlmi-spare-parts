@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type PointerEvent } from "react";
+import { useState, type PointerEvent, type ComponentType } from "react";
 import { motion } from "motion/react";
 import { Check, ImageOff, LayoutGrid, Table2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -77,7 +77,7 @@ function Chips({ chips }: { chips: CatalogueChip[] }) {
 }
 
 /** A ribbon on the picture's corner: an icon-sized tab that slides open to its word on hover or tap. */
-function Ribbon({ text, color }: { text: string; color?: string }) {
+function Ribbon({ text, color, icon: Icon }: { text: string; color?: string; icon?: ComponentType<{ className?: string }> }) {
   const [open, setOpen] = useState(false);
   return (
     <motion.span
@@ -94,12 +94,12 @@ function Ribbon({ text, color }: { text: string; color?: string }) {
         setOpen(!open);
       }}
       style={{ background: color ?? "#b4483a" }}
-      className="group/ribbon absolute right-0 top-2 flex cursor-default items-center py-1.5 pl-[13px] pr-[9px] text-white drop-shadow-sm [clip-path:polygon(0_0,100%_0,100%_100%,0_100%,9px_50%)]"
+      className="group/ribbon absolute right-0 top-2 flex cursor-default items-center py-1.5 pl-[18px] pr-2.5 text-white drop-shadow-sm [clip-path:polygon(0_0,100%_0,100%_100%,0_100%,9px_50%)]"
     >
-      <span className="grid max-w-0 overflow-hidden text-xs font-medium whitespace-nowrap opacity-0 transition-[max-width,opacity,margin] duration-300 ease-out group-data-[open]/ribbon:mr-1.5 group-data-[open]/ribbon:max-w-28 group-data-[open]/ribbon:opacity-100">
+      <span className="grid max-w-0 overflow-hidden text-xs font-medium whitespace-nowrap opacity-0 transition-[max-width,opacity,margin] duration-300 ease-out group-data-[open]/ribbon:mr-2 group-data-[open]/ribbon:max-w-28 group-data-[open]/ribbon:opacity-100">
         {text}
       </span>
-      <span aria-hidden className="size-2 rounded-full bg-white/90" />
+      {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" /> : <span aria-hidden className="size-2 rounded-full bg-white/90" />}
     </motion.span>
   );
 }
@@ -207,7 +207,7 @@ function Card({
       />
       <div className="relative aspect-[4/3] overflow-hidden border-b border-border bg-muted">
         {def.cover ? def.cover(row) : <Picture src={def.image?.(row)} alt={title} />}
-        {ribbon ? <Ribbon text={ribbon.text} color={ribbon.color} /> : null}
+        {ribbon ? <Ribbon text={ribbon.text} color={ribbon.color} icon={ribbon.icon} /> : null}
         {onToggle ? (
           <span
             onClick={(e) => e.stopPropagation()}

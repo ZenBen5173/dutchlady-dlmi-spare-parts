@@ -2,11 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { Transition } from "motion/react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
-import { Bot, Check, Loader2, Send, X } from "lucide-react";
+import { Bot, Camera, Check, Loader2, Mic, Send, Square, X } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { PartImage } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { REASONS, parseChat, type ChatDraft } from "@/lib/chatParser";
+import { REASONS, parseChatMulti, parseFollowUp, type ChatDraft } from "@/lib/chatParser";
+import { useSpeech } from "@/lib/useSpeech";
+import { identify } from "@/lib/snap";
+import Link from "next/link";
 import { cn, errMsg } from "@/lib/utils";
 
 interface Candidate {
@@ -22,16 +25,26 @@ interface Candidate {
 }
 
 type Msg =
-  | { id: number; from: "me"; text: string }
+  | { id: number; from: "me"; text: string; image?: string }
   | { id: number; from: "bot"; text: string; tone?: "ok" | "err" }
-  | { id: number; from: "draft"; draft: ChatDraft; candidates: Candidate[]; pick: number | null; state: "open" | "saving" | "done" | "cancelled" };
+  | {
+      id: number;
+      from: "draft";
+      draft: ChatDraft;
+      candidates: Candidate[];
+      pick: number | null;
+      state: "open" | "saving" | "done" | "cancelled";
+      /** the question being asked now; "confirm" once everything is known */
+      step: Step;
+      fromPhoto?: boolean;
+    };
 
-const EXAMPLES = ["took 2 bearing 6204 for A3S breakdown", "used 1 x o-ring 85 for SA30 planned maintenance", "returned 1 unused proximity sensor"];
+const EXAMPLES = ["took 2 bearing 6204 for A3S breakdown", "took 2 o-ring and 1 seal kit for SA30 planned maintenance", "returned 1 unused proximity sensor"];
 
 /**
  * Quick log as a floating assistant: a bot button in the bottom-right corner of every page that opens a chat panel.
- * Type what you took or returned in plain words; it finds the part and you confirm. The conversation stays while you
- * move between pages.
+ * Type or say what you took or returned in plain words, several parts in one go if you like; it finds each part and you
+ * confirm with a tap or by replying "yes" (or "make it 3", "cancel"). The conversation stays while you move between pages.
  */
 export function QuickLog() {
   const reduce = useReducedMotion();
@@ -54,7 +67,7 @@ export function QuickLog() {
     {
       id: 0,
       from: "bot",
-      text: "Tell me what you took or returned, like you would in a WhatsApp message. I will find the part and you confirm.",
+      text: "Tell me what you took or returned, like a WhatsApp message. You can also tap the mic and say it, or send a photo of the part. If I need anything else I will ask.",
     },
   ]);
   const [text, setText] = useState("");
@@ -74,36 +87,103 @@ export function QuickLog() {
   };
   const update = (id: number, patch: Partial<Msg>) => setMsgs((prev) => prev.map((m) => (m.id === id ? ({ ...m, ...patch } as Msg) : m)));
 
+  // the latest messages, for replies like "yes" that act on the parts still waiting
+  const msgsRef = useRef(msgs);
+  msgsRef.current = msgs;
+  type Draft = Extract<Msg, { from: "draft" }>;
+
   async function send(input = text) {
     const t = input.trim();
     if (!t || busy) return;
     setText("");
     push({ from: "me", text: t });
-    const draft = parseChat(t, machines, stations);
-    if (!draft.query) {
+
+    // a short reply to the parts waiting for a yes: "yes", "cancel", "make it 3", "it was a return"
+    const waiting = msgsRef.current.filter((m): m is Draft => m.from === "draft" && m.state === "open");
+    const follow = waiting.length ? parseFollowUp(t) : null;
+    if (follow) {
+      if (follow.kind === "confirm") {
+        for (const m of waiting) await confirm(m);
+        return;
+      }
+      if (follow.kind === "cancel") {
+        waiting.forEach((m) => update(m.id, { state: "cancelled" } as Partial<Msg>));
+        push({ from: "bot", text: waiting.length > 1 ? "Cancelled all of them. Nothing was logged." : "Cancelled. Nothing was logged." });
+        return;
+      }
+      const last = waiting[waiting.length - 1];
+      const draft: ChatDraft =
+        follow.kind === "qty" ? { ...last.draft, qty: follow.qty } : { ...last.draft, type: follow.type, reason: follow.type === "return" ? null : last.draft.reason };
+      update(last.id, { draft } as Partial<Msg>);
+      push({ from: "bot", text: `Changed to ${draft.type === "take" ? "take" : "return"} ${draft.qty}. Say “yes” to save it.` });
+      return;
+    }
+
+    const drafts = parseChatMulti(t, machines, stations);
+    if (!drafts.length || !drafts[0].query) {
       push({ from: "bot", text: "Which part was it? Give me a code or a few words, e.g. “bearing 6204”.", tone: "err" });
       return;
     }
     setBusy(true);
-    const { data, error } = await supabaseBrowser().rpc("search_parts_fuzzy", { q: draft.query, lim: 5 });
+    const results = await Promise.all(drafts.map((d) => supabaseBrowser().rpc("search_parts_fuzzy", { q: d.query, lim: 5 })));
     setBusy(false);
-    if (error) return push({ from: "bot", text: errMsg(error), tone: "err" });
-    const candidates = (data as Candidate[]) ?? [];
-    if (!candidates.length) return push({ from: "bot", text: `I could not find a part matching “${draft.query}”. Try the code on the label.`, tone: "err" });
-    // prefer a candidate on the machine that was mentioned
-    const best = draft.machineId ? (candidates.find((c) => c.machine_id === draft.machineId) ?? candidates[0]) : candidates[0];
-    push({
-      from: "draft",
-      draft: {
+    if (drafts.length > 1) push({ from: "bot", text: `That is ${drafts.length} parts. Check each one, then say “yes” to log them all.` });
+    results.forEach(({ data, error }, i) => {
+      const draft = drafts[i];
+      if (error) return push({ from: "bot", text: errMsg(error), tone: "err" });
+      const candidates = (data as Candidate[]) ?? [];
+      if (!candidates.length) return push({ from: "bot", text: `I could not find a part matching “${draft.query}”. Try the code on the label.`, tone: "err" });
+      // prefer a candidate on the machine that was mentioned
+      const best = draft.machineId ? (candidates.find((c) => c.machine_id === draft.machineId) ?? candidates[0]) : candidates[0];
+      const clear = partIsClear(draft.query, candidates);
+      const full = {
         ...draft,
-        machineId: draft.machineId ?? best.machine_id,
-        stationId: draft.stationId ?? (draft.machineId == null || draft.machineId === best.machine_id ? best.station_id : null),
-      },
-      candidates,
-      pick: best.id,
-      state: "open",
+        machineId: draft.machineId ?? (clear ? best.machine_id : null),
+        stationId: draft.stationId ?? (clear && (draft.machineId == null || draft.machineId === best.machine_id) ? best.station_id : null),
+      };
+      push({ from: "draft", draft: full, candidates, pick: best.id, state: "open", step: clear ? nextStep(full, "part") : "part" });
     });
   }
+
+  // a photo of the part: compare it with the catalogue photos and ask which one it is
+  const fileRef = useRef<HTMLInputElement>(null);
+  async function sendPhoto(file: File) {
+    if (busy) return;
+    const typed = text.trim();
+    setText("");
+    push({ from: "me", text: typed, image: URL.createObjectURL(file) });
+    setBusy(true);
+    let note: number | null = null;
+    try {
+      const found = await identify(file, (done, total) => {
+        const msg = `Learning the catalogue photos on this device, only needed once: ${done} of ${total}.`;
+        if (note === null) note = push({ from: "bot", text: msg });
+        else update(note, { text: msg } as Partial<Msg>);
+      });
+      if (note !== null) update(note, { text: "Catalogue photos ready on this device." } as Partial<Msg>);
+      if (!found.length) {
+        push({ from: "bot", text: "I could not match that photo. Type the code on the label instead.", tone: "err" });
+        return;
+      }
+      const parsed = typed ? parseChatMulti(typed, machines, stations)[0] : null;
+      const draft: ChatDraft = { type: "take", qty: 1, machineId: null, stationId: null, reason: null, ...parsed, query: "this part" };
+      push({
+        from: "bot",
+        text: `I think it is ${found[0].description ?? found[0].code} (${found[0].code}). Is that right? If not, pick another one or tell me what it is.`,
+      });
+      push({ from: "draft", draft, candidates: found, pick: found[0].id, state: "open", step: "part", fromPhoto: true });
+    } catch (e) {
+      push({ from: "bot", text: `Photo matching did not work here (${errMsg(e)}). Type the code or a few words instead.`, tone: "err" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // questions come one at a time: only the first log that still has one shows it
+  const activeId = msgs.find((m) => m.from === "draft" && m.state === "open" && m.step !== "confirm" && m.step !== "edit")?.id;
+
+  // tap the mic, speak, and the words are sent when you stop talking
+  const speech = useSpeech({ onWords: setText, onDone: (t) => send(t) });
 
   async function confirm(m: Extract<Msg, { from: "draft" }>) {
     const part = m.candidates.find((c) => c.id === m.pick);
@@ -157,7 +237,7 @@ export function QuickLog() {
               </span>
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="font-semibold">Quick log</p>
-                <p className="text-xs text-white/75">Tell me what you took or returned</p>
+                <p className="text-xs text-white/75">Type or say what you took or returned</p>
               </div>
               <button onClick={() => setOpen(false)} className="grid size-8 place-items-center rounded-lg hover:bg-white/15" aria-label="Close">
                 <X className="size-4" />
@@ -169,7 +249,13 @@ export function QuickLog() {
               {msgs.map((m) =>
                 m.from === "me" ? (
                   <motion.div key={m.id} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2 text-sm text-white">{m.text}</div>
+                    <div className="max-w-[85%] space-y-1.5 rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2 text-sm text-white">
+                      {m.image && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={m.image} alt="Your photo" className="max-h-48 rounded-lg object-cover" />
+                      )}
+                      {m.text && <p>{m.text}</p>}
+                    </div>
                   </motion.div>
                 ) : m.from === "bot" ? (
                   <motion.div key={m.id} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-2">
@@ -193,6 +279,11 @@ export function QuickLog() {
                   <DraftCard
                     key={m.id}
                     m={m}
+                    active={m.id === activeId}
+                    onNone={() => {
+                      update(m.id, { state: "cancelled" } as Partial<Msg>);
+                      push({ from: "bot", text: "No problem. Type the code on the label or a few words about it, or send another photo." });
+                    }}
                     machineName={machineName}
                     stationName={stationName}
                     machines={machines}
@@ -246,15 +337,50 @@ export function QuickLog() {
               >
                 <input
                   ref={inputRef}
-                  className="input flex-1"
-                  placeholder="e.g. took 2 o-ring for A3S, leaking"
+                  className={cn("input flex-1", speech.listening && "border-red-300 bg-red-50/50")}
+                  placeholder={speech.listening ? "Listening…" : "e.g. took 2 o-ring for A3S, leaking"}
                   value={text}
+                  readOnly={speech.listening}
                   onChange={(e) => setText(e.target.value)}
                 />
-                <button className="btn-primary" disabled={!text.trim() || busy} aria-label="Send">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) sendPhoto(f);
+                  }}
+                />
+                <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()} disabled={busy || speech.listening} aria-label="Send a photo of the part">
+                  <Camera className="size-4" />
+                </button>
+                {speech.supported && (
+                  <button
+                    type="button"
+                    className={cn("btn-secondary relative", speech.listening && "border-red-300 text-red-600")}
+                    onClick={speech.listening ? speech.stop : speech.start}
+                    disabled={busy}
+                    aria-label={speech.listening ? "Stop listening" : "Speak"}
+                  >
+                    {speech.listening && !reduce && <span className="absolute inset-0 animate-ping rounded-[inherit] ring-2 ring-red-300" />}
+                    {speech.listening ? <Square className="size-4 fill-current" /> : <Mic className="size-4" />}
+                  </button>
+                )}
+                <button className="btn-primary" disabled={!text.trim() || busy || speech.listening} aria-label="Send">
                   <Send className="size-4" />
                 </button>
               </form>
+              {speech.error && <p className="mt-1.5 text-xs text-red-600">{speech.error}</p>}
+              <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+                Prefer a form?{" "}
+                <Link href="/parts" onClick={() => setOpen(false)} className="underline hover:text-foreground">
+                  Pick parts in the catalogue
+                </Link>{" "}
+                and tap Take or Return.
+              </p>
             </div>
           </motion.section>
         )}
@@ -576,27 +702,65 @@ function BotButton({ open, reduce, onClick }: { open: boolean; reduce: boolean; 
   );
 }
 
+type Step = "part" | "machine" | "reason" | "confirm" | "edit";
+const ORDER: Step[] = ["part", "machine", "reason", "confirm"];
+
+/** The next question this log still needs answered, after `from`. Returns skip what is already known. */
+function nextStep(d: ChatDraft, from: Step): Step {
+  for (const s of ORDER.slice(ORDER.indexOf(from) + 1)) {
+    if (s === "machine" && d.type === "take" && d.machineId == null) return s;
+    if (s === "reason" && d.type === "take" && !d.reason) return s;
+    if (s === "confirm") return s;
+  }
+  return "confirm";
+}
+
+/** Whether to ask "which one is it?": skipped when the code was typed exactly or one part clearly wins. */
+function partIsClear(query: string, c: Candidate[]) {
+  if (c.length < 2) return true;
+  const q = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (q.length >= 5 && c[0].code.toLowerCase().replace(/[^a-z0-9]/g, "") === q) return true;
+  return c[0].score >= 0.8 && c[1].score < 0.5;
+}
+
+const chip =
+  "rounded-full border border-border bg-card px-3 py-1.5 text-sm font-medium transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50";
+
+/**
+ * One part to log. While something is missing it asks one question at a time with tap-able answers laid out left to
+ * right (which part, which machine, why), then shows a summary to confirm. "Change" opens the full editor.
+ */
 function DraftCard({
   m,
+  active,
   machineName,
   stationName,
   machines,
   stations,
   onChange,
   onConfirm,
+  onNone,
 }: {
   m: Extract<Msg, { from: "draft" }>;
+  /** only the first log that still has a question shows it, so questions come one at a time */
+  active: boolean;
   machineName: (id: number | null) => string;
   stationName: (id: number | null) => string;
   machines: { id: number; name: string }[];
   stations: { id: number; name: string; machine_id: number | null }[];
   onChange: (patch: Partial<Msg>) => void;
   onConfirm: () => void;
+  onNone: () => void;
 }) {
   const d = m.draft;
   const set = (patch: Partial<ChatDraft>) => onChange({ draft: { ...d, ...patch } } as Partial<Msg>);
+  const answer = (patch: Partial<ChatDraft>, extra: Partial<Msg> = {}) => {
+    const draft = { ...d, ...patch };
+    onChange({ draft, step: nextStep(draft, m.step), ...extra } as Partial<Msg>);
+  };
   const locked = m.state !== "open";
   const picked = m.candidates.find((c) => c.id === m.pick);
+  const label = `${d.type === "take" ? "Take" : "Return"} ${d.qty} × ${picked && m.step !== "part" ? (picked.description ?? picked.code) : `“${d.query}”`}`;
 
   if (m.state === "done" || m.state === "cancelled")
     return (
@@ -607,9 +771,104 @@ function DraftCard({
       </div>
     );
 
+  if (!active && m.step !== "confirm" && m.step !== "edit")
+    return <div className="rounded-xl border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500 sm:ml-9">Next: {label}</div>;
+
+  const question = (q: string, children: React.ReactNode) => (
+    <div className="rounded-xl border border-brand-200 bg-card p-2.5 shadow-sm sm:ml-9">
+      <div className="mb-0.5 text-xs text-slate-500">{label}</div>
+      <div className="mb-2 text-sm font-semibold">{q}</div>
+      {children}
+    </div>
+  );
+
+  if (m.step === "part")
+    return question(
+      m.fromPhoto ? "I think it is one of these. Which one is it?" : "Which one is it?",
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {m.candidates.map((c) => (
+          <button
+            key={c.id}
+            disabled={locked}
+            onClick={() => answer({ machineId: d.machineId ?? c.machine_id, stationId: d.stationId ?? c.station_id }, { pick: c.id } as Partial<Msg>)}
+            className="flex w-32 shrink-0 flex-col gap-1 rounded-xl border border-border p-2 text-left transition-colors hover:border-brand-400 hover:bg-brand-50"
+          >
+            <PartImage path={c.image_path} className="aspect-square w-full rounded-lg" />
+            <span className="line-clamp-2 text-xs leading-snug font-medium">{c.description ?? c.code}</span>
+            <span className="truncate text-[11px] text-slate-500">{c.code}</span>
+            <span className={cn("text-[11px]", c.qty_unknown || c.qty_on_hand === 0 ? "text-red-600" : "text-emerald-700")}>
+              {c.qty_unknown ? "Qty unknown" : `${c.qty_on_hand} in stock`}
+            </span>
+          </button>
+        ))}
+        <button disabled={locked} onClick={onNone} className="grid w-24 shrink-0 place-items-center rounded-xl border border-dashed border-border p-2 text-xs text-slate-500 hover:bg-muted">
+          None of these
+        </button>
+      </div>,
+    );
+
+  if (m.step === "machine")
+    return question(
+      "Which machine was it for?",
+      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+        {[...machines]
+          .sort((a, b) => Number(b.id === picked?.machine_id) - Number(a.id === picked?.machine_id))
+          .map((x) => (
+            <button key={x.id} className={chip} disabled={locked} onClick={() => answer({ machineId: x.id, stationId: null })}>
+              {x.name}
+            </button>
+          ))}
+        <button className={cn(chip, "border-dashed text-slate-500")} disabled={locked} onClick={() => onChange({ step: nextStep(d, "machine") } as Partial<Msg>)}>
+          Not sure
+        </button>
+      </div>,
+    );
+
+  if (m.step === "reason")
+    return question(
+      "Why was it taken?",
+      <div className="flex flex-wrap gap-1.5">
+        {REASONS.map((r) => (
+          <button key={r} className={chip} disabled={locked} onClick={() => answer({ reason: r })}>
+            {r}
+          </button>
+        ))}
+      </div>,
+    );
+
+  if (m.step === "confirm")
+    return (
+      <div className="rounded-xl border border-brand-200 bg-card p-2.5 shadow-sm sm:ml-9">
+        <div className="flex items-center gap-2.5">
+          <PartImage path={picked?.image_path ?? null} className="size-12 rounded-lg" />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-semibold">
+              {d.type === "take" ? "Take" : "Return"} {d.qty} × <span className="font-normal">{picked?.description ?? picked?.code}</span>
+            </p>
+            <p className="truncate text-xs text-slate-500">
+              {picked?.code} · {machineName(d.machineId)}
+              {d.stationId ? ` · ${stationName(d.stationId)}` : ""}
+              {d.reason ? ` · ${d.reason}` : ""}
+            </p>
+          </div>
+        </div>
+        <div className="mt-2.5 grid grid-cols-3 gap-2">
+          <button className="btn-secondary" onClick={() => onChange({ state: "cancelled" } as Partial<Msg>)} disabled={locked}>
+            <X className="size-4" /> Cancel
+          </button>
+          <button className="btn-secondary" onClick={() => onChange({ step: "edit" } as Partial<Msg>)} disabled={locked}>
+            Change
+          </button>
+          <button className="btn-primary" onClick={onConfirm} disabled={locked || !picked}>
+            {m.state === "saving" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Confirm
+          </button>
+        </div>
+      </div>
+    );
+
   return (
     <div className="rounded-xl border border-brand-200 bg-card p-2.5 shadow-sm sm:ml-9">
-      <div className="mb-2 text-xs font-semibold text-slate-500 uppercase">Is this right?</div>
+      <div className="mb-2 text-xs font-semibold text-slate-500 uppercase">Change the details</div>
       <div className="mb-3 space-y-1.5">
         {m.candidates.map((c) => (
           <label

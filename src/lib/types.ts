@@ -9,6 +9,8 @@ export interface Profile {
   full_name: string;
   role: Role;
   active: boolean;
+  /** Contact email for password resets and notices (not the sign-in name). Added in migration 0013. */
+  email: string | null;
   created_at: string;
 }
 

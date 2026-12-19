@@ -4,19 +4,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader, Toast } from "@/components/ui";
 import { CombinedTab, ReorderTab } from "@/components/planning/ReorderTabs";
-import { DeadStockTab, KitsTab, WearTab } from "@/components/planning/UsageTabs";
-import { CalendarTab, ServiceTab, WarrantyTab } from "@/components/planning/PlanTabs";
+import { KitsTab } from "@/components/planning/UsageTabs";
+import { WarrantyTab } from "@/components/planning/PlanTabs";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { key: "reorder", label: "Reorder" },
   { key: "combined", label: "Combined orders" },
-  { key: "wear", label: "Wear cycles" },
   { key: "kits", label: "Kits" },
-  { key: "service", label: "Service readiness" },
   { key: "warranty", label: "Warranty" },
-  { key: "dead", label: "Dead stock" },
-  { key: "calendar", label: "Calendar" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -48,12 +44,8 @@ function Planning() {
       </div>
       {tab === "reorder" && <ReorderTab toast={say} />}
       {tab === "combined" && <CombinedTab />}
-      {tab === "wear" && <WearTab />}
       {tab === "kits" && <KitsTab toast={say} />}
-      {tab === "service" && <ServiceTab toast={say} />}
       {tab === "warranty" && <WarrantyTab toast={say} />}
-      {tab === "dead" && <DeadStockTab />}
-      {tab === "calendar" && <CalendarTab toast={say} />}
       <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
     </div>
   );

@@ -3,10 +3,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { motion } from "motion/react";
 import { CatalogueGrid, ViewTabs, type CatalogueView } from "@/components/gustflow-table/components/CatalogueGrid";
 import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types";
 import { MachineHealthChart } from "@/components/MachineHealthChart";
+import { ServiceReadiness } from "@/components/ServiceReadiness";
 import { PageHeader, PartImage } from "@/components/ui";
 import { SheenRing } from "@/components/ui/sheen-ring";
 import { signImageUrls } from "@/lib/images";
@@ -14,6 +16,17 @@ import { tween } from "@/lib/motion";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, PartRisk } from "@/lib/types";
 import { cn, fmtDate } from "@/lib/utils";
+
+function RiskHelp() {
+  return (
+    <HelpPopover label="What do the risk levels mean?">
+      <p><strong>Out of stock</strong>: none left on the shelf.</p>
+      <p><strong>High</strong>: at the current usage rate it will run out before a new order can arrive (stock lasts no longer than the supplier lead time), or only 1 is left.</p>
+      <p><strong>Medium</strong>: it will run out within twice the supplier lead time, so order soon.</p>
+      <p><strong>Low</strong>: enough stock for more than twice the lead time, or no recent usage.</p>
+    </HelpPopover>
+  );
+}
 
 interface Kpis {
   out_of_stock: number;
@@ -190,7 +203,10 @@ export default function DashboardPage() {
           />
         </section>
         <section className="card min-w-0 p-5">
-          <h2 className="mb-4 section-title">Risk level</h2>
+          <div className="mb-4 flex items-center gap-1.5">
+            <h2 className="section-title">Risk level</h2>
+            <RiskHelp />
+          </div>
           {risk ? (
             <SheenRing
               caption="parts"
@@ -211,6 +227,8 @@ export default function DashboardPage() {
         <h2 className="mb-4 section-title">Stock health by machine</h2>
         <MachineHealthChart data={byMachine} />
       </div>
+
+      <ServiceReadiness />
 
       <section className="card p-4">
         <h2 className="mb-2 section-title">Likely to run out next</h2>
