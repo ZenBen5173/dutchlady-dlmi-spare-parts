@@ -196,7 +196,6 @@ export default function UsersPage() {
         columns={columns}
         data={data}
         viewId="dlmi-users"
-        titleKey="name"
         onRowClick={(row) => setEditing((row as UserRow).s)}
         loading={users === null}
         canChangeType={false}
