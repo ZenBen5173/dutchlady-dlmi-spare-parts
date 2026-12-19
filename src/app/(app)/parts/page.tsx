@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, TriangleAlert } from "lucide-react";
@@ -14,11 +15,13 @@ import { useScrollRestore } from "@/lib/useScrollRestore";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, PartRisk, StockStatus } from "@/lib/types";
 import { STATUS_STYLE } from "@/lib/utils";
+import { AiMark, RiskBadge, usePredictions } from "@/components/model/AiPrediction";
+import { RISK_LABEL, RISK_ORDER } from "@/lib/stockModel";
 
 type Row = Record<string, unknown> & { id: string; part: Part };
 
 /** Just the risk fields the Usage and Warranty columns need, by part id. */
-type RiskRow = { risk_level: PartRisk["risk_level"]; events: number; last_out: string | null };
+type RiskRow = { risk_level: PartRisk["risk_level"]; events: number; last_out: string | null; lead_time_days: number };
 
 export default function PartsPage() {
   const router = useRouter();
@@ -37,14 +40,18 @@ export default function PartsPage() {
       const sb = supabaseBrowser();
       const out = new Map<number, RiskRow>();
       for (let from = 0; from < 6000; from += 1000) {
-        const { data, error } = await sb.from("part_risk").select("part_id, risk_level, events, last_out").range(from, from + 999);
+        const { data, error } = await sb.from("part_risk").select("part_id, risk_level, events, last_out, lead_time_days").range(from, from + 999);
         if (error || !data) break;
-        for (const r of data as (RiskRow & { part_id: number })[]) out.set(r.part_id, { risk_level: r.risk_level, events: r.events, last_out: r.last_out });
+        for (const r of data as (RiskRow & { part_id: number })[]) out.set(r.part_id, { risk_level: r.risk_level, events: r.events, last_out: r.last_out, lead_time_days: r.lead_time_days });
         if (data.length < 1000) break;
       }
       setRiskBy(out);
     })();
   }, []);
+
+  // The self-learning model's run-out risk, stock-out date and reorder point for every part (lead time from the supplier when the part has none).
+  const leadBy = useMemo(() => new Map([...riskBy].map(([id, r]) => [id, r.lead_time_days])), [riskBy]);
+  const { predictions } = usePredictions(parts, leadBy);
 
   const rows: Row[] = useMemo(
     () =>
@@ -52,6 +59,7 @@ export default function PartsPage() {
         const rk = riskBy.get(p.id);
         const usage = usageStatus({ stock_status: p.stock_status, risk_level: rk?.risk_level, events: rk?.events });
         const warranty = warrantyStatus(p.warranty_months, rk?.last_out);
+        const pr = predictions.get(p.id);
         return {
           id: String(p.id),
           part: p,
@@ -66,9 +74,12 @@ export default function PartsPage() {
           qty: p.qty_unknown ? null : p.qty_on_hand,
           unit: p.unit,
           photo: p.image_path ? photos.get(p.image_path) : undefined,
+          ai_risk: pr ? RISK_LABEL[pr.risk] : null,
+          ai_stockout: pr?.stockOutDate ?? null,
+          ai_reorder: pr && !p.qty_unknown ? pr.reorderPoint : null,
         };
       }),
-    [parts, photos, machineName, stationName, riskBy],
+    [parts, photos, machineName, stationName, riskBy, predictions],
   );
 
   // not filterable here: the search bar above is the one place to filter
@@ -119,6 +130,44 @@ export default function PartsPage() {
           return <StatusBadge status={warrantyStatus(p.warranty_months, rk?.last_out)} />;
         },
       },
+      {
+        key: "ai_risk",
+        label: "Run-out risk",
+        type: "select",
+        sortable: true,
+        filterable: true,
+        width: 160,
+        icon: "sparkles",
+        align: "center",
+        help: <AiHelp what="The chance this part runs out before a new order could arrive." />,
+        options: RISK_ORDER.map((r) => ({ value: RISK_LABEL[r], label: RISK_LABEL[r] })),
+        renderCell: (_v, row) => {
+          const pr = predictions.get((row as Row).part.id);
+          return pr ? <RiskBadge pred={pr} /> : <span className="text-muted-foreground">…</span>;
+        },
+      },
+      {
+        key: "ai_stockout",
+        label: "Stock-out date",
+        type: "date",
+        sortable: true,
+        filterable: true,
+        width: 150,
+        icon: "sparkles",
+        align: "center",
+        help: <AiHelp what="When today's stock is expected to be used up. Empty when it will last more than 3 years or nothing is known." />,
+      },
+      {
+        key: "ai_reorder",
+        label: "Reorder point",
+        type: "number",
+        sortable: true,
+        filterable: true,
+        width: 140,
+        icon: "sparkles",
+        align: "center",
+        help: <AiHelp what="Order more when stock falls to this. It covers the lead time 95% of the time." />,
+      },
       { key: "qty", label: "Qty", type: "number", sortable: true, filterable: false, width: 90, aggregate: "sum", icon: "package" },
       { key: "bin", label: "Bin", type: "text", sortable: true, filterable: false, width: 90, icon: "archive" },
       { key: "machine", label: "Machine", type: "text", sortable: true, filterable: false, width: 160, icon: "factory" },
@@ -139,7 +188,7 @@ export default function PartsPage() {
         ],
       },
     ],
-    [riskBy],
+    [riskBy, predictions],
   );
 
   const catalogue: CatalogueDef = useMemo(
@@ -241,5 +290,20 @@ export default function PartsPage() {
       />
       <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
     </div>
+  );
+}
+
+/** Column help for the prediction model's columns: what the value is, and that it comes from the model. */
+function AiHelp({ what }: { what: string }) {
+  return (
+    <span className="block space-y-1.5">
+      <span className="flex items-center gap-1.5">
+        <AiMark /> <span className="text-xs text-muted-foreground">From the prediction model, which learns from every stock movement</span>
+      </span>
+      <span className="block">{what}</span>
+      <Link href="/model" className="block text-brand-600 underline">
+        How the model works
+      </Link>
+    </span>
   );
 }

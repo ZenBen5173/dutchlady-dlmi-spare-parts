@@ -13,6 +13,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Movement, Part, PartRisk, RestockTask } from "@/lib/types";
 import { cn, errMsg, fmtDate } from "@/lib/utils";
 import { TASK_LABEL } from "@/lib/tasks";
+import { PartPrediction } from "@/components/model/AiPrediction";
 
 interface Code {
   id: number;
@@ -192,10 +193,8 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
             </HelpPopover>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <StatTile label="Lasts" value={risk?.days_of_cover != null ? `${Math.round(risk.days_of_cover)} days` : "—"} sub={risk?.runout_date ? fmtDate(risk.runout_date) : undefined} />
-            <StatTile label="Used per week" value={risk && risk.events > 0 ? (risk.daily_rate * 7).toFixed(1) : "—"} sub={risk && risk.events > 0 ? part.unit : undefined} />
+            <StatTile label="Times used" value={risk ? String(risk.events) : "—"} sub={risk && risk.events > 0 ? `${risk.total_out} ${part.unit} in all` : undefined} />
             <StatTile label="Lead time" value={`${risk?.lead_time_days ?? part.lead_time_days ?? "—"} days`} />
-            <StatTile label="Reorder at" value={String(risk?.suggested_reorder_point ?? part.reorder_point ?? "—")} />
           </div>
           {risk && risk.events > 0 ? (
             <>
@@ -203,13 +202,13 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
                 {risk.events} withdrawal{risk.events === 1 ? "" : "s"} logged ({risk.total_out} {part.unit})
                 {risk.last_out ? `, last used ${fmtDate(risk.last_out)}` : ""}.
               </p>
-              <WeeklyUsage moves={moves} />
             </>
           ) : risk ? (
             <p className="mt-3 text-sm text-muted-foreground">No withdrawals logged yet.</p>
           ) : (
             <p className="mt-3 text-xs text-muted-foreground">Loading usage…</p>
           )}
+          <PartPrediction part={part} leadDays={risk?.lead_time_days ?? null} moves={moves} />
           <Equivalents partId={partId} sourcing={part.sourcing} />
         </div>
 
@@ -383,30 +382,6 @@ function StatTile({ label, value, sub }: { label: string; value: React.ReactNode
   );
 }
 
-/** A tiny bar chart of how much was taken each week, for the last 12 weeks, from recent movements. */
-function WeeklyUsage({ moves }: { moves: Movement[] }) {
-  const weeks = 12;
-  const now = Date.now();
-  const buckets = new Array(weeks).fill(0) as number[];
-  for (const m of moves) {
-    if (m.type !== "take") continue;
-    const age = Math.floor((now - new Date(m.created_at).getTime()) / (7 * 86400000));
-    if (age >= 0 && age < weeks) buckets[weeks - 1 - age] += Math.abs(m.qty);
-  }
-  if (buckets.every((b) => b === 0)) return null;
-  const max = Math.max(1, ...buckets);
-  return (
-    <div className="mt-3">
-      <div className="mb-1 text-xs text-muted-foreground">Taken per week (last 12 weeks)</div>
-      <svg viewBox={`0 0 ${weeks * 10} 28`} preserveAspectRatio="none" className="h-8 w-full" aria-hidden>
-        {buckets.map((b, i) => {
-          const h = (b / max) * 26;
-          return <rect key={i} x={i * 10 + 1} y={28 - h} width={8} height={Math.max(h, b > 0 ? 1.5 : 0)} rx={1} className="fill-brand-500" />;
-        })}
-      </svg>
-    </div>
-  );
-}
 function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? "col-span-2" : undefined}>

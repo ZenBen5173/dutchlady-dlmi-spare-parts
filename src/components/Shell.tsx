@@ -19,6 +19,7 @@ import {
   BookOpen,
   Settings,
   ShieldCheck,
+  BrainCircuit,
 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
@@ -35,6 +36,11 @@ import { cn } from "@/lib/utils";
 
 type Page = { label: string; icon: React.ElementType; roles?: Role[] };
 
+/** Lucide's brain faces left; mirrored so it faces the same way as the rest of the menu. */
+const ModelIcon = ({ className, ...rest }: React.ComponentProps<typeof BrainCircuit>) => (
+  <BrainCircuit {...rest} className={cn(className, "-scale-x-100")} />
+);
+
 const PAGES: Record<string, Page> = {
   "/dashboard": { label: "Dashboard", icon: BarChart3 },
   "/parts": { label: "Parts", icon: Boxes },
@@ -44,6 +50,7 @@ const PAGES: Record<string, Page> = {
   "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
   "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
   "/procedures": { label: "Procedures", icon: BookOpen },
+  "/model": { label: "Prediction model", icon: ModelIcon },
   "/admin/users": { label: "Users", icon: Users, roles: ["admin"] },
   "/admin/settings": { label: "Settings", icon: Settings, roles: ["admin"] },
 };
@@ -53,6 +60,7 @@ const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/history"] },
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/purchasing/orders", "/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
+  { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
 const MOBILE_TABS = ["/parts", "/history", "/purchasing/orders", "/dashboard"];
