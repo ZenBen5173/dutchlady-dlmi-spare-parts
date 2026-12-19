@@ -54,6 +54,7 @@ export function ModelHelp({ label = "How does the prediction model work?" }: { l
         <strong>Stock-out date</strong> is when today&apos;s stock is used up at the learned rate. <strong>Reorder point</strong> is the stock
         that covers the lead time {MODEL_CONFIG.serviceLevel * 100}% of the time.
       </p>
+      <p>The chart shows units taken per week, then the forecast (dashed) with its likely range. A red line marks the expected stock-out.</p>
       <p>Parts with little history lean on how the whole store is used, so treat those as a rough guide.</p>
       <p>
         <Link href="/model" className="text-brand-600 underline">
@@ -91,35 +92,31 @@ export function PartPrediction({ part, leadDays, moves }: { part: Part; leadDays
   const pred = predictions.get(part.id);
 
   return (
-    <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50/40 p-3 dark:border-violet-500/25 dark:bg-violet-500/5">
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <Sparkles className="size-4 text-violet-600 dark:text-violet-300" />
-        <h3 className="text-sm font-semibold">AI prediction</h3>
+    <div className="mt-1">
+      <div className="mb-2 flex items-center gap-1.5">
+        <AiMark />
+        <span className="text-xs text-muted-foreground">Prediction model</span>
+        {pred && (pred.confidence === "none" || pred.confidence === "low") && (
+          <span className="chip bg-slate-100 text-slate-600 ring-slate-200">Rough guide</span>
+        )}
         <ModelHelp />
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">
-        From the prediction model, which has learned from {model.learned.toLocaleString()} stock movements
-        {pred ? (pred.confidence === "none" ? ". No history for this part yet, so this follows the store average." : pred.confidence === "low" ? `. Only ${pred.events} use${pred.events === 1 ? "" : "s"} of this part so far, so treat it as a rough guide.` : ".") : "."}
-      </p>
       {!ready || !pred ? (
-        <p className="text-xs text-muted-foreground">The model is getting ready…</p>
+        <p className="text-xs text-muted-foreground">Loading…</p>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
             <Tile label="Run-out risk">
               <RiskBadge pred={pred} showPct />
             </Tile>
-            <Tile label="Stock-out date" sub={pred.daysLeft != null ? `in ${Math.round(pred.daysLeft)} days` : undefined}>
-              {pred.risk === "out" ? "Now" : pred.stockOutDate ? fmtDate(pred.stockOutDate) : part.qty_unknown ? "—" : "Not in sight"}
+            <Tile label="Stock-out date" sub={pred.daysLeft != null && pred.risk !== "out" ? `in ${Math.round(pred.daysLeft)} days` : undefined}>
+              {pred.risk === "out" ? "Now" : pred.stockOutDate ? fmtDate(pred.stockOutDate) : "—"}
             </Tile>
-            <Tile label="Reorder point" sub={part.unit}>
-              {pred.reorderPoint}
-            </Tile>
-            <Tile label="Used per week" sub={`likely ${fmtNum(pred.weeklyLow)} to ${fmtNum(pred.weeklyHigh)}`}>
-              {fmtNum(pred.weekly)}
-            </Tile>
+            <Tile label="Reorder point">{pred.reorderPoint}</Tile>
+            <Tile label="Per week">{fmtNum(pred.weekly)}</Tile>
           </div>
           <ForecastChart moves={moves} pred={pred} unit={part.unit} />
+          <span className="sr-only">Learned from {model.learned} stock movements.</span>
         </>
       )}
     </div>
@@ -130,13 +127,10 @@ const fmtNum = (n: number) => (n >= 10 ? Math.round(n).toString() : n >= 1 ? n.t
 
 function Tile({ label, sub, children }: { label: string; sub?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg bg-background/80 px-3 py-2 text-center">
+    <div className="rounded-xl bg-muted px-3 py-2 text-center">
       <div className="text-lg font-semibold tabular-nums">{children}</div>
       {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
-      <div className="mt-0.5 flex items-center justify-center gap-1 text-xs text-muted-foreground">
-        <AiMark />
-        {label}
-      </div>
+      <div className="mt-0.5 text-xs text-muted-foreground">{label}</div>
     </div>
   );
 }
@@ -162,12 +156,7 @@ export function ForecastChart({ moves, pred, unit }: { moves: Movement[]; pred: 
 
   return (
     <div className="mt-3">
-      <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-        <span>Taken per week ({unit})</span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-0 w-4 border-t-2 border-dashed border-violet-500" /> forecast
-        </span>
-      </div>
+
       <svg viewBox={`0 0 ${total} ${H + 2}`} preserveAspectRatio="none" className="h-20 w-full" role="img" aria-label={`Weekly usage for 12 weeks and forecast of about ${fmtNum(pred.weekly)} ${unit} a week`}>
         <rect x={x0} y={0} width={ahead * W} height={H} className="fill-violet-500/5" />
         {buckets.map((b, i) => {
@@ -190,7 +179,6 @@ export function ForecastChart({ moves, pred, unit }: { moves: Movement[]; pred: 
         </span>
         <span className="absolute right-0">+8 weeks</span>
       </div>
-      {outWeek != null && outWeek <= ahead && <p className="mt-1 text-xs text-red-600">Red line: stock expected to run out around {fmtDate(pred.stockOutDate)}.</p>}
     </div>
   );
 }

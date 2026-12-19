@@ -190,24 +190,14 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
               <p><strong>On track</strong>: enough stock for the way it is used.</p>
               <p><strong>No movement</strong>: nothing taken yet and stock is sitting.</p>
               <p><strong>Out of stock</strong> / <strong>Qty unknown</strong>: none left, or it needs a stock count.</p>
+              {risk && (
+                <p className="border-t border-border pt-1.5 text-muted-foreground">
+                  Used {risk.events} time{risk.events === 1 ? "" : "s"} ({risk.total_out} {part.unit})
+                  {risk.last_out ? `, last on ${fmtDate(risk.last_out)}` : ""}. Lead time {risk.lead_time_days} days.
+                </p>
+              )}
             </HelpPopover>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <StatTile label="Times used" value={risk ? String(risk.events) : "—"} sub={risk && risk.events > 0 ? `${risk.total_out} ${part.unit} in all` : undefined} />
-            <StatTile label="Lead time" value={`${risk?.lead_time_days ?? part.lead_time_days ?? "—"} days`} />
-          </div>
-          {risk && risk.events > 0 ? (
-            <>
-              <p className="mt-3 text-xs text-muted-foreground">
-                {risk.events} withdrawal{risk.events === 1 ? "" : "s"} logged ({risk.total_out} {part.unit})
-                {risk.last_out ? `, last used ${fmtDate(risk.last_out)}` : ""}.
-              </p>
-            </>
-          ) : risk ? (
-            <p className="mt-3 text-sm text-muted-foreground">No withdrawals logged yet.</p>
-          ) : (
-            <p className="mt-3 text-xs text-muted-foreground">Loading usage…</p>
-          )}
           <PartPrediction part={part} leadDays={risk?.lead_time_days ?? null} moves={moves} />
           <Equivalents partId={partId} sourcing={part.sourcing} />
         </div>
@@ -372,16 +362,6 @@ function Facts({ part, machine, station, className }: { part: Part; machine: str
     </dl>
   );
 }
-function StatTile({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
-  return (
-    <div className="rounded-xl bg-muted/60 p-3">
-      <div className="text-xl font-semibold tabular-nums">{value}</div>
-      {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
-      <div className="mt-0.5 text-xs text-muted-foreground">{label}</div>
-    </div>
-  );
-}
-
 function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? "col-span-2" : undefined}>
