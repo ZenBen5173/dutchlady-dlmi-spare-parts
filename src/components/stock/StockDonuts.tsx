@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { SheenRing } from "@/components/ui/sheen-ring";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 function RiskHelp() {
@@ -29,27 +30,27 @@ export interface Kpis {
 
 /** Parts by stock level. Undefined while loading, null when it could not be read. */
 export function useStockKpis() {
-  const [kpi, setKpi] = useState<Kpis | null | undefined>(undefined);
+  const [kpi, setKpi] = useLastSeen<Kpis | null | undefined>("stock-kpis", undefined);
   useEffect(() => {
     supabaseBrowser()
       .from("dashboard_kpis")
       .select("out_of_stock, at_risk, in_stock")
       .single()
       .then(({ data }) => setKpi(data));
-  }, []);
+  }, [setKpi]);
   return kpi;
 }
 
 /** Stock status and risk level, on the home page and in Reports. */
 export function StockDonuts({ kpi }: { kpi: Kpis | null | undefined }) {
-  const [risk, setRisk] = useState<RiskCounts | null | undefined>(undefined);
+  const [risk, setRisk] = useLastSeen<RiskCounts | null | undefined>("risk-counts", undefined);
   useEffect(() => {
     const sb = supabaseBrowser();
     // counted in the database: the API returns at most 1,000 rows
     Promise.all(RISK_LEVELS.map((l) => sb.from("part_risk").select("part_id", { count: "exact", head: true }).eq("risk_level", l))).then((levels) =>
       setRisk(levels.every((x) => x.count !== null) ? (Object.fromEntries(RISK_LEVELS.map((l, i) => [l, levels[i].count])) as RiskCounts) : null),
     );
-  }, []);
+  }, [setRisk]);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="card min-w-0 p-5">

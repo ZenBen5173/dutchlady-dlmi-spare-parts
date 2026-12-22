@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { partsHref } from "@/lib/command";
 import { callName, greetingFor } from "@/lib/greeting";
 import { daysUntil, notSetUp } from "@/lib/orders";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 interface Work {
@@ -55,7 +56,7 @@ function Key({ href, children }: { href: string; children: React.ReactNode }) {
 /** The greeting, one sentence on how stock stands (its numbers open the matching list), and chips for waiting work. */
 export function MorningBand({ stock }: { stock: { out: number; low: number } | null | undefined }) {
   const { profile } = useApp();
-  const [work, setWork] = useState<Work | null>(null);
+  const [work, setWork] = useLastSeen<Work | null>("waiting-work", null);
   // the reader's clock, not the server's
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
@@ -66,7 +67,7 @@ export function MorningBand({ stock }: { stock: { out: number; low: number } | n
   }, []);
   useEffect(() => {
     loadWork(profile.id).then(setWork, () => setWork({ late: 0, onTheWay: 0, toShelve: 0, toOrder: 0, myLogs: 0 }));
-  }, [profile.id]);
+  }, [profile.id, setWork]);
 
   const facts = [
     stock?.out ? (

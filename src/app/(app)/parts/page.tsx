@@ -12,6 +12,7 @@ import { SearchBox } from "@/components/ui/search-bar";
 import { StatusBadge, USAGE_STATUS_ORDER, WARRANTY_STATUS_ORDER, usageStatus, warrantyStatus } from "@/components/ui/status-badge";
 import { usePartSearch } from "@/lib/usePartSearch";
 import { useScrollRestore } from "@/lib/useScrollRestore";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, PartRisk, StockStatus } from "@/lib/types";
 import { STATUS_STYLE } from "@/lib/utils";
@@ -34,7 +35,7 @@ export default function PartsPage() {
 
   // Usage/warranty come from part_risk. Load it in the background and fill the two columns when it arrives —
   // the table paints first from the parts query without waiting for this.
-  const [riskBy, setRiskBy] = useState<Map<number, RiskRow>>(new Map());
+  const [riskBy, setRiskBy] = useLastSeen<Map<number, RiskRow>>("part-risk", new Map());
   useEffect(() => {
     (async () => {
       const sb = supabaseBrowser();
@@ -47,7 +48,7 @@ export default function PartsPage() {
       }
       setRiskBy(out);
     })();
-  }, []);
+  }, [setRiskBy]);
 
   // The self-learning model's run-out risk, stock-out date and reorder point for every part (lead time from the supplier when the part has none).
   const leadBy = useMemo(() => new Map([...riskBy].map(([id, r]) => [id, r.lead_time_days])), [riskBy]);

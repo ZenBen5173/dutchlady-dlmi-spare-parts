@@ -31,6 +31,7 @@ import { PageSearch, SidebarPanel, SidebarToggle, type SidebarEntry } from "./ui
 import { ThemeToggle } from "./ui/theme-toggle";
 import { SPRING, tween } from "@/lib/motion";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
+import { forgetLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -169,6 +170,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
 
   async function signOut() {
     await supabaseBrowser().auth.signOut();
+    forgetLastSeen();
     router.replace("/login");
     router.refresh();
   }
