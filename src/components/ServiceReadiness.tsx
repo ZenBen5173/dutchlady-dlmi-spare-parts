@@ -35,7 +35,7 @@ function machineStatus(plans: Plan[]): { status: Status; missing: PlanPart[] } {
 }
 
 /**
- * The dashboard "Service readiness" strip: each machine's readiness for its next planned service,
+ * The Reports page "Service readiness" strip: each machine's readiness for its next planned service,
  * and a dialog (for admin / storekeeper / buyer) to plan services and fill their parts.
  */
 export function ServiceReadiness() {
