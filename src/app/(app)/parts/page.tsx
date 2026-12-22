@@ -195,12 +195,15 @@ export default function PartsPage() {
     () => ({
       image: (row) => row.photo as string | undefined,
       subtitle: (row) => (
-        <span className="tabular-nums">
-          {row.code as string}
-          {row.bin ? ` · Bin ${row.bin}` : ""}
-        </span>
+        <>
+          <span className="tabular-nums">
+            {row.code as string}
+            {row.bin ? ` · Bin ${row.bin}` : ""}
+          </span>
+          {/* wraps rather than cuts off, so a long station name is never hidden */}
+          <span className="mt-1 block whitespace-normal text-foreground">{machineAndStation((row as Row).part, machineName, stationName)}</span>
+        </>
       ),
-      fields: ["machine", "station"],
       chips: (row) => {
         const p = (row as Row).part;
         const tone = p.stock_status === "ok" ? "ok" : p.stock_status === "risk" ? "warn" : p.stock_status === "out" ? "bad" : "neutral";
@@ -225,7 +228,7 @@ export default function PartsPage() {
         onClick: (row) => setModal({ parts: [(row as Row).part], type: "take" }),
       },
     }),
-    [riskBy],
+    [riskBy, machineName, stationName],
   );
 
   const pick = (ids: string[]) => ids.map((id) => partOf(id)).filter((p): p is Part => !!p);
@@ -291,6 +294,12 @@ export default function PartsPage() {
       <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
     </div>
   );
+}
+
+/** Where a part is used, as one line for its card: "A3S Filler, Jaw System", or whichever of the two is known. */
+function machineAndStation(p: Part, machineName: (id: number | null) => string, stationName: (id: number | null) => string) {
+  const known = [p.machine_id && machineName(p.machine_id), p.station_id && stationName(p.station_id)].filter((n) => n && n !== "—");
+  return known.length ? known.join(", ") : <span className="text-muted-foreground">Machine unknown</span>;
 }
 
 /** Column help for the prediction model's columns: what the value is, and that it comes from the model. */
