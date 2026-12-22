@@ -86,6 +86,14 @@ export function useImageUrl(path: string | null) {
   return url;
 }
 
+/** Call after a photo is replaced or removed under the same path, so the next request signs it again. */
+export function forgetImageUrl(path: string) {
+  loadStored();
+  if (!cache.delete(path)) return;
+  if (cache.size === 0) sessionStorage.removeItem(STORE);
+  else persist();
+}
+
 /** Signed URLs for many photos at once, for components that need plain URLs (e.g. the catalogue cards). */
 export function signImageUrls(paths: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(paths.filter(Boolean))];

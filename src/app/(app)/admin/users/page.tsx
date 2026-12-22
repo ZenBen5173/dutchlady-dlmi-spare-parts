@@ -5,6 +5,7 @@ import { useApp } from "@/components/AppProvider";
 import { Empty, Modal, PageHeader, Toast } from "@/components/ui";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { ColumnDef } from "@/components/gustflow-table/types";
+import { PhotoField } from "@/components/PhotoField";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Profile, type Role } from "@/lib/types";
@@ -281,6 +282,7 @@ function EditUser({ user, selfId, emailOk, onClose, onDone }: { user: Profile | 
   return (
     <Modal open={!!user} onClose={onClose} title={`Edit ${user.full_name}`}>
       <div className="space-y-3">
+        <PhotoField key={user.id} username={user.username} name={user.full_name} />
         <div>
           <label className="label">Full name</label>
           <input className="input" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
