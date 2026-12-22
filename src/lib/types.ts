@@ -38,6 +38,8 @@ export interface Supplier {
   /** Shipping of one delivery in RM. 0 means nobody has filled it in. */
   shipping_cost?: number;
   notes: string | null;
+  /** Missing until migration 0019 has been run. */
+  logo_path?: string | null;
 }
 
 export interface Part {
@@ -56,6 +58,8 @@ export interface Part {
   machine_id: number | null;
   station_id: number | null;
   image_path: string | null;
+  /** The photo shows the same type and size of part, not this exact part number. Missing until migration 0019 has been run. */
+  image_is_typical?: boolean;
   supplier_id: number | null;
   is_critical: boolean;
   is_food_contact: boolean;
