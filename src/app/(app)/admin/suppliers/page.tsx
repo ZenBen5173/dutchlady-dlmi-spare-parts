@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Truck } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { LogoField } from "@/components/suppliers/LogoField";
+import { SupplierLogo } from "@/components/suppliers/SupplierLogo";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types";
 import { Empty, Modal, PageHeader, PartImage, Toast } from "@/components/ui";
@@ -11,10 +13,14 @@ import { cn, errMsg } from "@/lib/utils";
 
 const BLANK: Partial<Supplier> = { name: "", contact_name: "", phone: "", email: "", lead_time_days: 14, notes: "" };
 
-type Row = Record<string, unknown> & { id: string; supplier: Supplier; photos: string[] };
+type Row = Record<string, unknown> & { id: string; name: string; supplier: Supplier; photos: string[] };
 
 const fixed = { filterable: false, sortable: true } as const;
 const COLUMNS: ColumnDef[] = [
+  {
+    ...fixed, sortable: false, key: "logo", label: "Logo", type: "text", width: 90,
+    renderCell: (_, row) => <SupplierLogo name={(row as Row).name} path={(row as Row).supplier.logo_path} className="h-7 w-14 rounded-md text-sm" />,
+  },
   { ...fixed, key: "name", label: "Supplier", type: "title", width: 260, grow: true, icon: "factory" },
   { ...fixed, key: "parts", label: "Parts", type: "number", width: 100, icon: "package" },
   { ...fixed, key: "lead", label: "Lead time", type: "number", width: 130, icon: "clock", renderCell: (v) => `${v} days` },
@@ -24,8 +30,9 @@ const COLUMNS: ColumnDef[] = [
   { ...fixed, key: "notes", label: "Notes", type: "text", width: 240, icon: "file-text" },
 ];
 
-/** Suppliers have no photo of their own: the card shows parts they supply, or their first letter. */
+/** The supplier's logo. Without one, the card shows parts they supply, or their first letter. */
 function Cover({ row }: { row: Row }) {
+  if (row.supplier.logo_path) return <SupplierLogo name={row.supplier.name} path={row.supplier.logo_path} className="size-full rounded-none p-6 text-5xl ring-0" />;
   if (!row.photos.length)
     return (
       <span aria-hidden className="grid size-full place-items-center bg-[var(--indigo-3)] font-display text-5xl font-semibold text-[var(--indigo-11)]">
@@ -81,6 +88,7 @@ export default function SuppliersPage() {
         id: String(s.id),
         supplier: s,
         name: s.name,
+        logo: s.logo_path ? "Yes" : "No",
         parts: supplied.get(s.id)?.count ?? null,
         photos: supplied.get(s.id)?.photos ?? [],
         lead: s.lead_time_days,
@@ -146,6 +154,16 @@ export default function SuppliersPage() {
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? "Edit supplier" : "Add supplier"}>
         {edit && (
           <form onSubmit={save} className="space-y-3">
+            {can("admin") && edit.id && edit.logo_path !== undefined && (
+              <LogoField
+                supplier={edit as Supplier}
+                onChange={(logo_path) => {
+                  setEdit((e) => (e ? { ...e, logo_path } : e));
+                  reloadLookups();
+                }}
+                onError={(msg) => setToast({ msg, ok: false })}
+              />
+            )}
             {(
               [
                 ["name", "Name", true],
