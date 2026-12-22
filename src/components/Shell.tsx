@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Fingerprint,
+  ImageUp,
   BarChart3,
   House,
   Boxes,
@@ -26,7 +27,9 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
 import { NotificationBell } from "./NotificationBell";
 import { PasskeysModal } from "./PasskeysModal";
+import { PhotoField } from "./PhotoField";
 import { QuickLog } from "./QuickLog";
+import { Modal } from "./ui";
 import { PageSearch, SidebarPanel, SidebarToggle, type SidebarEntry } from "./ui/sidebar-3";
 import { ThemeToggle } from "./ui/theme-toggle";
 import { SPRING, tween } from "@/lib/motion";
@@ -85,6 +88,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [bioOpen, setBioOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   // remembered in a cookie, so the server already draws the menu hidden or shown and it doesn't jump on load
   const [hidden, setHidden] = useState(initialCollapsed);
   const toggleSidebar = useCallback(() => {
@@ -208,6 +212,8 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
             : undefined,
         detail: `@${profile.username} · ${ROLE_LABEL[profile.role]}`,
         actions: [
+          // the photo bucket only lets admins write; they set everyone else's photo on the Users page
+          ...(ownRole === "admin" ? [{ label: "Profile photo", icon: ImageUp, onClick: () => { setMenuOpen(false); setPhotoOpen(true); } }] : []),
           { label: "Biometric sign-in", icon: Fingerprint, onClick: () => { setMenuOpen(false); setBioOpen(true); } },
           { label: "Sign out", icon: LogOut, onClick: signOut },
         ],
@@ -337,6 +343,9 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
         }}
       />
       <PasskeysModal open={bioOpen} onClose={() => setBioOpen(false)} />
+      <Modal open={photoOpen} onClose={() => setPhotoOpen(false)} title="Profile photo">
+        <PhotoField username={profile.username} name={profile.full_name} />
+      </Modal>
       <QuickLog />
     </div>
     </MotionConfig>
