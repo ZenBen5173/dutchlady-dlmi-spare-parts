@@ -60,8 +60,8 @@ const PAGES: Record<string, Page> = {
 const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Home", icon: House, hrefs: ["/home"] },
   { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
-  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/history"] },
-  { label: "Purchasing", icon: CalendarRange, hrefs: ["/purchasing/orders", "/planning", "/admin/suppliers"] },
+  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/purchasing/orders", "/history"] },
+  { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
