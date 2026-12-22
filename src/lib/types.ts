@@ -35,6 +35,8 @@ export interface Supplier {
   phone: string | null;
   email: string | null;
   lead_time_days: number;
+  /** Shipping of one delivery in RM. 0 means nobody has filled it in. */
+  shipping_cost?: number;
   notes: string | null;
 }
 
@@ -63,6 +65,8 @@ export interface Part {
   reorder_point: number | null;
   lead_time_days: number | null;
   unit_price: number | null;
+  /** True when `unit_price` is a guess rather than a price from a seller. */
+  price_estimated?: boolean;
   warranty_months: number | null;
   shelf_life_months: number | null;
   stock_status: StockStatus;
