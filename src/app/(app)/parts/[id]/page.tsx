@@ -138,7 +138,12 @@ export default function PartDetail({ params }: { params: Promise<{ id: string }>
 
       <div className="card flex flex-col gap-4 p-4 sm:flex-row">
         <div className="flex min-w-0 flex-1 gap-4">
-          <PartImage path={part.image_path} className="size-24 sm:size-40" />
+          <div className="w-24 shrink-0 sm:w-40">
+            <PartImage path={part.image_path} className="size-24 sm:size-40" />
+            {part.image_path && part.image_is_typical && (
+              <p className="mt-1.5 text-center text-xs text-amber-700">Typical photo. Check the part number and size.</p>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <h1 className="page-title [overflow-wrap:anywhere]">{part.description ?? "(no description)"}</h1>
             <div className="text-sm text-muted-foreground">{part.code}</div>
