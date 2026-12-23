@@ -1,122 +1,228 @@
 "use client";
-import { useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
 import type { ModelStatus } from "@/lib/useStockModel";
 import { cn } from "@/lib/utils";
 
 /**
- * The model's animated core: a glowing colour ring around a glass orb with a slow plasma inside,
- * two tilted orbits with travelling sparks, and tick marks. It idles slowly, and while learning it
- * spins up, turns violet and sends out pulses. While retraining, the ring fills up with progress.
- *
- * Plain CSS transforms and opacity only (no canvas, no WebGL, no extra library), so it stays light.
+ * The model's live core, drawn from formulas on a canvas every frame:
+ *   - a sphere of points on a Fibonacci lattice, rotating in 3D, whose surface ripples with
+ *     spherical-harmonic-like waves (r = R · (1 + a·sin(3θ + t)·cos(2φ − 1.3t)))
+ *   - three closed waveforms around it, each r(α) = R₂ + A·sin(kα + ωt)·envelope, like a voice assistant
+ *   - an instrument ring of ticks and turning arc segments
+ * Its energy follows what the model is doing: calm when idle, waves surge and colours turn violet while
+ * it learns, and retraining draws a progress arc. It pauses when off screen or in a hidden tab, and
+ * draws one still frame for reduced motion.
  */
 export function ModelCore({ status, progress, className }: { status: ModelStatus; progress: number; className?: string }) {
-  const reduce = useReducedMotion();
-  const busy = status === "learning" || status === "replaying";
-  const replaying = status === "replaying";
-  const pct = Math.round(progress * 100);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const live = useRef({ status, progress });
+  useEffect(() => {
+    live.current = { status, progress };
+  }, [status, progress]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Fibonacci lattice: evenly spread points on a unit sphere
+    const N = 520;
+    const pts: { x: number; y: number; z: number; th: number; ph: number }[] = [];
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (2 * (i + 0.5)) / N;
+      const r = Math.sqrt(1 - y * y);
+      const ph = golden * i;
+      pts.push({ x: Math.cos(ph) * r, y, z: Math.sin(ph) * r, th: Math.acos(y), ph });
+    }
+
+    let size = 0;
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      size = canvas.clientWidth;
+      canvas.width = Math.round(size * dpr);
+      canvas.height = Math.round(size * dpr);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const busy0 = live.current.status === "learning" || live.current.status === "replaying";
+    let energy = busy0 ? 1 : 0.25; // eased towards the target for the current status
+    let hue = busy0 ? 1 : 0; // 0 = blue, 1 = violet
+    let t = 0;
+    let last = performance.now();
+    let raf = 0;
+    let visible = true;
+    let pulses: number[] = [];
+    let prevStatus = live.current.status;
+
+    const mix = (a: number[], b: number[], k: number) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+    const BLUE = [37, 99, 235];
+    const CYAN = [34, 211, 238];
+    const VIOLET = [139, 92, 246];
+    const PINK = [236, 72, 153];
+    const rgba = (c: number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+    const draw = (dt: number) => {
+      const { status: st, progress: pr } = live.current;
+      if (st === "learning" && prevStatus !== "learning") pulses.push(0);
+      prevStatus = st;
+      const busy = st === "learning" || st === "replaying";
+      energy += ((busy ? 1 : 0.25) - energy) * Math.min(1, dt * 3);
+      hue += ((busy ? 1 : 0) - hue) * Math.min(1, dt * 2.5);
+      t += dt * (0.6 + energy * 1.4);
+
+      const c1 = mix(BLUE, VIOLET, hue);
+      const c2 = mix(CYAN, PINK, hue);
+      const W = size * dpr;
+      const cx = W / 2;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, W);
+      const R = W * 0.25;
+
+      // soft core glow
+      const g = ctx.createRadialGradient(cx, cx, 0, cx, cx, R * 1.5);
+      g.addColorStop(0, rgba(c1, 0.22 + energy * 0.18));
+      g.addColorStop(1, rgba(c1, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cx, R * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // rippling point sphere, rotated about Y then tilted about X, with perspective
+      const ry = t * 0.35;
+      const rx = 0.4 + Math.sin(t * 0.2) * 0.15;
+      const amp = 0.012 + (energy - 0.25) * 0.16;
+      const cosY = Math.cos(ry), sinY = Math.sin(ry), cosX = Math.cos(rx), sinX = Math.sin(rx);
+      const proj: { x: number; y: number; z: number; d: number }[] = [];
+      for (const p of pts) {
+        const d = 1 + amp * Math.sin(3 * p.th + t * 1.7) * Math.cos(2 * p.ph - t * 1.3);
+        const x = p.x * d, y = p.y * d, z = p.z * d;
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
+        const y1 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+        const persp = 4 / (4 - z2);
+        proj.push({ x: cx + x1 * R * persp, y: cx + y1 * R * persp, z: z2, d });
+      }
+      proj.sort((a, b) => a.z - b.z);
+      for (const p of proj) {
+        const front = (p.z + 1) / 2; // 0 back, 1 front
+        const c = mix(c1, c2, Math.min(1, Math.max(0, (p.d - 1) / amp / 2 + 0.5)));
+        ctx.fillStyle = rgba(c, 0.15 + front * 0.8);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, (0.5 + front * 1.2) * dpr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // three voice-like waveforms around the sphere
+      const waves = [
+        { k: 3, w: 1.1, ph: 0, col: c1, a: 1 },
+        { k: 5, w: -1.6, ph: 2, col: c2, a: 0.8 },
+        { k: 7, w: 2.1, ph: 4, col: mix(c1, c2, 0.5), a: 0.6 },
+      ];
+      ctx.lineWidth = 1.6 * dpr;
+      for (const wv of waves) {
+        ctx.strokeStyle = rgba(wv.col, 0.55 * wv.a + energy * 0.3);
+        ctx.beginPath();
+        for (let i = 0; i <= 180; i++) {
+          const a = (i / 180) * Math.PI * 2;
+          const env = 0.55 + 0.45 * Math.sin(a * 2 + t * 0.7 + wv.ph);
+          const r = R * 1.5 + R * (0.04 + energy * 0.12) * env * Math.sin(wv.k * a + t * wv.w + wv.ph);
+          const x = cx + Math.cos(a) * r;
+          const y = cx + Math.sin(a) * r;
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // instrument ring: ticks, turning arc segments, progress while retraining
+      const Rr = W * 0.47;
+      ctx.strokeStyle = rgba(c1, 0.35);
+      ctx.lineWidth = 1 * dpr;
+      ctx.beginPath();
+      for (let i = 0; i < 72; i++) {
+        const a = (i / 72) * Math.PI * 2 - t * 0.05;
+        const len = i % 6 === 0 ? 7 : 3.5;
+        ctx.moveTo(cx + Math.cos(a) * Rr, cx + Math.sin(a) * Rr);
+        ctx.lineTo(cx + Math.cos(a) * (Rr - len * dpr), cx + Math.sin(a) * (Rr - len * dpr));
+      }
+      ctx.stroke();
+      ctx.lineCap = "round";
+      ctx.lineWidth = 2.5 * dpr;
+      for (let s = 0; s < 3; s++) {
+        const a0 = t * (0.5 + s * 0.15) * (s % 2 ? -1 : 1) + (s * Math.PI * 2) / 3;
+        ctx.strokeStyle = rgba(s % 2 ? c2 : c1, 0.75);
+        ctx.beginPath();
+        ctx.arc(cx, cx, Rr - 12 * dpr, a0, a0 + 0.7 + energy * 0.5);
+        ctx.stroke();
+      }
+      if (st === "replaying") {
+        ctx.strokeStyle = rgba(c2, 0.95);
+        ctx.lineWidth = 4 * dpr;
+        ctx.shadowColor = rgba(c2, 0.8);
+        ctx.shadowBlur = 10 * dpr;
+        ctx.beginPath();
+        ctx.arc(cx, cx, Rr - 22 * dpr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, pr));
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      // a pulse rings out for each movement learned
+      pulses = pulses.map((p) => p + dt * 0.9).filter((p) => p < 1);
+      for (const p of pulses) {
+        ctx.strokeStyle = rgba(c2, (1 - p) * 0.8);
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.arc(cx, cx, R * (1 + p), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    };
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      draw(dt);
+      raf = visible && !document.hidden ? requestAnimationFrame(loop) : 0;
+    };
+    const start = () => {
+      if (reduce) {
+        draw(0);
+        return;
+      }
+      if (!raf && visible && !document.hidden) {
+        last = performance.now();
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      start();
+    });
+    io.observe(canvas);
+    const onVis = () => start();
+    document.addEventListener("visibilitychange", onVis);
+    start();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
 
   return (
-    <div className={cn("mc relative mx-auto aspect-square w-full max-w-[200px]", busy && "mc-busy", reduce && "mc-still", className)} aria-hidden>
-      <style>{CSS}</style>
-
-      {/* soft halo behind everything */}
-      <div className="mc-halo" />
-
-      {/* colour ring: a turning conic gradient cut to a ring, with a blurred copy as glow */}
-      <div className={cn("mc-ring mc-ring-glow", replaying && "mc-dim")} />
-      <div className={cn("mc-ring", replaying && "mc-dim")} />
-      {replaying && (
-        <svg viewBox="0 0 200 200" className="mc-progress">
-          <circle cx="100" cy="100" r="78.5" pathLength={100} strokeDasharray={`${pct} 100`} />
-        </svg>
+    <div className={cn("relative mx-auto aspect-square w-full max-w-[220px]", className)}>
+      <canvas ref={canvasRef} className="size-full" aria-hidden />
+      {status === "replaying" && (
+        <div className="absolute inset-0 grid place-items-center text-sm font-semibold text-foreground">{Math.round(progress * 100)}%</div>
       )}
-
-      {/* tick marks */}
-      <svg viewBox="0 0 200 200" className="mc-ticks">
-        {Array.from({ length: 72 }, (_, i) => (
-          <line key={i} x1="100" y1="3" x2="100" y2={i % 6 === 0 ? 10 : 7} strokeWidth={i % 6 === 0 ? 1.4 : 0.7} transform={`rotate(${i * 5} 100 100)`} />
-        ))}
-      </svg>
-
-      {/* tilted orbits with sparks */}
-      <div className="mc-orbit mc-orbit-a">
-        <div className="mc-path">
-          <span className="mc-spark" />
-        </div>
-      </div>
-      <div className="mc-orbit mc-orbit-b">
-        <div className="mc-path">
-          <span className="mc-spark" />
-        </div>
-      </div>
-
-      {/* pulses while learning */}
-      {busy && (
-        <>
-          <span className="mc-pulse" />
-          <span className="mc-pulse mc-pulse-2" />
-        </>
-      )}
-
-      {/* glass orb with moving plasma */}
-      <div className="mc-orb">
-        <span className="mc-blob mc-blob-a" />
-        <span className="mc-blob mc-blob-b" />
-        <span className="mc-blob mc-blob-c" />
-        <span className="mc-shine" />
-      </div>
-
-      {replaying && <div className="absolute inset-0 grid place-items-center text-base font-semibold text-white drop-shadow">{pct}%</div>}
     </div>
   );
 }
-
-const RING_MASK = "radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px))";
-
-const CSS = `
-.mc { position: relative; width: 100%; aspect-ratio: 1; margin: 0 auto; --c1: #2563eb; --c2: #22d3ee; --c3: #818cf8; --speed: 1; }
-.mc-busy { --c1: #7c3aed; --c2: #f0abfc; --c3: #38bdf8; --speed: .3; }
-.mc > * { position: absolute; }
-
-.mc-halo { inset: 8%; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--c1) 35%, transparent), transparent 70%); filter: blur(14px); animation: mc-breathe calc(4s * var(--speed)) ease-in-out infinite; }
-
-.mc-ring { inset: 9%; border-radius: 50%;
-  background: conic-gradient(from 0deg, var(--c1), var(--c2), var(--c3), transparent 62%, var(--c1));
-  -webkit-mask: ${RING_MASK}; mask: ${RING_MASK};
-  animation: mc-spin calc(6s * var(--speed)) linear infinite; transition: background .6s; }
-.mc-ring-glow { filter: blur(7px); opacity: .85; }
-.mc-dim { opacity: .2; }
-.mc-progress { inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: var(--c1); stroke-width: 6; stroke-linecap: round; filter: drop-shadow(0 0 6px var(--c2)); transition: stroke-dasharray .2s; }
-
-.mc-ticks { inset: 0; width: 100%; height: 100%; stroke: var(--c1); opacity: .35; animation: mc-spin calc(90s * var(--speed)) linear infinite reverse; }
-
-.mc-orbit { inset: 20%; perspective: 400px; }
-.mc-path { position: absolute; inset: 0; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--c3) 45%, transparent); animation: mc-spin calc(var(--t) * var(--speed)) linear infinite; }
-.mc-orbit-a { transform: rotateX(68deg) rotateZ(20deg); --t: 5s; }
-.mc-orbit-b { transform: rotateX(68deg) rotateZ(-50deg); --t: 8s; }
-.mc-orbit-b .mc-path { animation-direction: reverse; }
-.mc-spark { position: absolute; top: -4px; left: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 2px var(--c2), 0 0 14px 4px var(--c1); }
-
-.mc-orb { inset: 31%; border-radius: 50%; overflow: hidden; isolation: isolate;
-  background: radial-gradient(circle at 50% 60%, color-mix(in oklab, var(--c1) 70%, #0b1022), #0b1022);
-  box-shadow: 0 0 24px color-mix(in oklab, var(--c1) 60%, transparent), inset 0 0 12px rgba(255,255,255,.25); }
-.mc-blob { position: absolute; width: 70%; height: 70%; border-radius: 50%; filter: blur(10px); mix-blend-mode: screen; opacity: .9; }
-.mc-blob-a { background: var(--c2); top: -10%; left: -10%; animation: mc-drift-a calc(7s * var(--speed)) ease-in-out infinite; }
-.mc-blob-b { background: var(--c3); bottom: -15%; right: -10%; animation: mc-drift-b calc(9s * var(--speed)) ease-in-out infinite; }
-.mc-blob-c { background: var(--c1); top: 25%; left: 20%; width: 55%; height: 55%; animation: mc-drift-c calc(5s * var(--speed)) ease-in-out infinite; }
-.mc-shine { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.85), rgba(255,255,255,0) 32%), radial-gradient(circle at 70% 80%, rgba(255,255,255,.15), transparent 40%); }
-
-.mc-pulse { inset: 31%; border-radius: 50%; border: 2px solid var(--c2); animation: mc-pulse 1.4s ease-out infinite; }
-.mc-pulse-2 { animation-delay: .7s; }
-
-@keyframes mc-spin { to { transform: rotate(360deg) } }
-.mc-orbit-a .mc-path, .mc-orbit-b .mc-path { transform-origin: 50% 50%; }
-@keyframes mc-breathe { 0%,100% { opacity: .55; transform: scale(.96) } 50% { opacity: 1; transform: scale(1.04) } }
-@keyframes mc-drift-a { 0%,100% { transform: translate(0,0) scale(1) } 50% { transform: translate(35%,25%) scale(1.2) } }
-@keyframes mc-drift-b { 0%,100% { transform: translate(0,0) scale(1.1) } 50% { transform: translate(-30%,-35%) scale(.9) } }
-@keyframes mc-drift-c { 0%,100% { transform: translate(0,0) } 33% { transform: translate(-25%,15%) } 66% { transform: translate(20%,-20%) } }
-@keyframes mc-pulse { from { transform: scale(1); opacity: .8 } to { transform: scale(2.3); opacity: 0 } }
-
-.mc-still *, .mc-still { animation: none !important; }
-`;
