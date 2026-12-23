@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
  *   uProgress retraining progress 0…1 (0 when not retraining)
  *   uMouse    the cursor in the same centred units as the shaders (−1…1 across the short side, y up), eased
  *   uHover    0…1, how close the cursor is to the stage
+ *   uLight    1 on the light theme, 0 on the dark theme (additive glow only works on dark)
  * The canvas pauses when off screen or in a hidden tab, renders one still frame for reduced motion,
  * and keeps the pixel ratio at 1.5 or less so it stays smooth on a laptop.
  */
@@ -20,7 +21,7 @@ export interface GLProgram {
   fragment: string;
   /** Draw points instead of one full-canvas quad. The vertex shader gets attribute `aSeed` (vec4 of randoms). */
   points?: { vertex: string; count: number };
-  /** Additive blending, for glowing particles. */
+  /** Additive blending, for glowing particles. On the light theme it falls back to normal blending. */
   additive?: boolean;
 }
 
@@ -100,11 +101,17 @@ export function GLStage({
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     }
     gl.enable(gl.BLEND);
-    if (program.additive) gl.blendFunc(gl.ONE, gl.ONE);
-    else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    let light = -1;
+    const setTheme = () => {
+      const l = document.documentElement.classList.contains("dark") ? 0 : 1;
+      if (l === light) return;
+      light = l;
+      if (program.additive && !l) gl.blendFunc(gl.ONE, gl.ONE);
+      else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
 
     const u = (n: string) => gl.getUniformLocation(prog, n);
-    const uT = u("uT"), uRes = u("uRes"), uEnergy = u("uEnergy"), uPulse = u("uPulse"), uProgress = u("uProgress"), uMouse = u("uMouse"), uHover = u("uHover");
+    const uT = u("uT"), uRes = u("uRes"), uEnergy = u("uEnergy"), uPulse = u("uPulse"), uProgress = u("uProgress"), uMouse = u("uMouse"), uHover = u("uHover"), uLight = u("uLight");
 
     const resize = () => {
       const dpr = Math.min(1.5, window.devicePixelRatio || 1);
@@ -162,6 +169,8 @@ export function GLStage({
       gl.uniform1f(uPulse, pulse);
       gl.uniform2f(uMouse, mouse.x, mouse.y);
       gl.uniform1f(uHover, mouse.h);
+      setTheme();
+      gl.uniform1f(uLight, light);
       gl.uniform1f(uProgress, st === "replaying" ? Math.max(0.001, pr) : 0);
       gl.drawArrays(program.points ? gl.POINTS : gl.TRIANGLES, 0, count);
     };

@@ -11,12 +11,15 @@ const GLStage = dynamic(() => import("@/components/model/cores/GLStage").then((m
  * The model's live core: tens of thousands of glowing particles flowing along a turning torus knot, drawn on
  * the GPU. Calm while idle; while the model learns a movement the stream swells, speeds up and bursts outward,
  * and retraining lights the stream up as it progresses. The particles lean towards the cursor and scatter
- * away from it. It sits on its own dark tile so the glow shows in light and dark mode.
+ * away from it. It glows on the dark theme and is drawn in deep colours on the light theme, with no box around it.
  */
 export function ModelCore({ status, progress, className }: { status: ModelStatus; progress: number; className?: string }) {
   return (
-    <div className={cn("aspect-square w-full overflow-hidden rounded-xl bg-gradient-to-b from-[#0a0f1c] to-[#04060b]", className)}>
-      <GLStage program={SWARM} status={status} progress={progress} />
+    <div className={cn("relative aspect-square w-full", className)}>
+      {/* the canvas reaches past the box on every side, so the cursor can push particles out without a cut edge */}
+      <div className="pointer-events-none absolute -inset-[20%]">
+        <GLStage program={SWARM} status={status} progress={progress} />
+      </div>
     </div>
   );
 }
