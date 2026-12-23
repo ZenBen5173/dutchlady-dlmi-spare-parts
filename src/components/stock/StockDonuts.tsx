@@ -26,6 +26,7 @@ export interface Kpis {
   out_of_stock: number;
   at_risk: number;
   in_stock: number;
+  stock_value: number | null;
 }
 
 /** Parts by stock level. Undefined while loading, null when it could not be read. */
@@ -34,7 +35,7 @@ export function useStockKpis() {
   useEffect(() => {
     supabaseBrowser()
       .from("dashboard_kpis")
-      .select("out_of_stock, at_risk, in_stock")
+      .select("out_of_stock, at_risk, in_stock, stock_value")
       .single()
       .then(({ data }) => setKpi(data));
   }, [setKpi]);

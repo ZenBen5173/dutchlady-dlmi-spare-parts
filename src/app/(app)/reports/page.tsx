@@ -102,6 +102,11 @@ function Overview() {
     });
   }, []);
 
+  // "what will run out next" on Home links to that list, which is only on the page once the data is in
+  useEffect(() => {
+    if (ready && location.hash === "#run-out") document.getElementById("run-out")?.scrollIntoView({ block: "start" });
+  }, [ready]);
+
   if (!ready) return <Loading />;
 
   return (
