@@ -40,17 +40,25 @@ export function GLStage({
   /** For testing: draw one frame at this time and stop. */
   freezeAt?: number;
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const live = useRef({ status, progress });
   useEffect(() => {
     live.current = { status, progress };
   }, [status, progress]);
 
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
+    const host = ref.current;
+    if (!host) return;
+    // A new canvas each time: the clean-up below gives up the graphics context, and a canvas can never get a second one.
+    // React runs this effect twice in development, so a reused canvas would stay blank.
+    const canvas = document.createElement("canvas");
+    canvas.className = "block size-full";
+    host.appendChild(canvas);
     const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "low-power" });
-    if (!gl) return;
+    if (!gl) {
+      canvas.remove();
+      return;
+    }
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const compile = (type: number, src: string) => {
@@ -185,8 +193,9 @@ export function GLStage({
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
     };
   }, [program, freezeAt]);
 
-  return <canvas ref={ref} className={cn("block size-full", className)} aria-hidden />;
+  return <div ref={ref} className={cn("size-full", className)} aria-hidden />;
 }
