@@ -498,8 +498,10 @@ export function evaluate(
     while (to < useM.length && useM[to].c === c) to++;
     while (known < from && useM[known].c + H * DAY <= c) {
       const r = useM[known++];
-      if (r.y) (yesAt[rankOf.get(r.score)!] += 1), knownYes++;
-      else noAt[rankOf.get(r.score)!] += 1;
+      if (r.y) {
+        yesAt[rankOf.get(r.score)!] += 1;
+        knownYes++;
+      } else noAt[rankOf.get(r.score)!] += 1;
     }
     cutoff = bestCutoffFromCounts(values, yesAt, noAt, knownYes);
     for (let j = from; j < to; j++) useM[j].pred = cutoff != null && useM[j].score >= cutoff;
