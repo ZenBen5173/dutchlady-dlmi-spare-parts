@@ -39,6 +39,8 @@ export default function UsersPage() {
   const { can, profile: me } = useApp();
   const [users, setUsers] = useState<Profile[] | null>(null);
   const [emailOk, setEmailOk] = useState(true);
+  // optional too (migration 0016): the field stays hidden until the column is there
+  const [nickOk, setNickOk] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -48,6 +50,7 @@ export default function UsersPage() {
     const rows = data ?? [];
     // The email column is optional (migration 0013). If it isn't there yet, hide the field rather than error.
     if (rows.length) setEmailOk(Object.prototype.hasOwnProperty.call(rows[0], "email"));
+    if (rows.length) setNickOk(Object.prototype.hasOwnProperty.call(rows[0], "nickname"));
     setUsers(rows);
   }, []);
   useEffect(() => {
@@ -208,11 +211,12 @@ export default function UsersPage() {
           </div>
         }
       />
-      <AddUser open={adding} emailOk={emailOk} onClose={() => setAdding(false)} onDone={(msg, ok) => { say(msg, ok); load(); }} />
+      <AddUser open={adding} emailOk={emailOk} nickOk={nickOk} onClose={() => setAdding(false)} onDone={(msg, ok) => { say(msg, ok); load(); }} />
       <EditUser
         user={editing}
         selfId={me.id}
         emailOk={emailOk}
+        nickOk={nickOk}
         onClose={() => setEditing(null)}
         onDone={(msg, ok) => { say(msg, ok); load(); }}
       />
@@ -241,15 +245,15 @@ function Switch({ checked, disabled, onChange, label }: { checked: boolean; disa
   );
 }
 
-function EditUser({ user, selfId, emailOk, onClose, onDone }: { user: Profile | null; selfId: string; emailOk: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
-  const [f, setF] = useState({ full_name: "", email: "", role: "technician" as Role, active: true });
+function EditUser({ user, selfId, emailOk, nickOk, onClose, onDone }: { user: Profile | null; selfId: string; emailOk: boolean; nickOk: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
+  const [f, setF] = useState({ full_name: "", nickname: "", email: "", role: "technician" as Role, active: true });
   const [busy, setBusy] = useState(false);
   const [newPw, setNewPw] = useState<string | null>(null);
   const isSelf = user?.id === selfId;
 
   useEffect(() => {
     if (user) {
-      setF({ full_name: user.full_name, email: user.email ?? "", role: user.role, active: user.active });
+      setF({ full_name: user.full_name, nickname: user.nickname ?? "", email: user.email ?? "", role: user.role, active: user.active });
       setNewPw(null);
     }
   }, [user]);
@@ -260,6 +264,7 @@ function EditUser({ user, selfId, emailOk, onClose, onDone }: { user: Profile | 
     setBusy(true);
     const patch: Record<string, unknown> = { full_name: f.full_name, role: isSelf ? user!.role : f.role, active: isSelf ? user!.active : f.active };
     if (emailOk) patch.email = f.email || null;
+    if (nickOk) patch.nickname = f.nickname.trim() || null;
     const { error } = await supabaseBrowser().from("profiles").update(patch).eq("id", user!.id);
     setBusy(false);
     if (error) return onDone(errMsg(error), false);
@@ -285,6 +290,12 @@ function EditUser({ user, selfId, emailOk, onClose, onDone }: { user: Profile | 
           <label className="label">Full name</label>
           <input className="input" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
         </div>
+        {nickOk && (
+          <div>
+            <label className="label">Nickname (used in greetings)</label>
+            <input className="input" maxLength={30} placeholder="Their first name if left empty" value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} />
+          </div>
+        )}
         <div>
           <label className="label">Sign-in name</label>
           <input className="input bg-slate-50 text-slate-500" value={user.username} disabled />
@@ -349,8 +360,8 @@ function EditUser({ user, selfId, emailOk, onClose, onDone }: { user: Profile | 
   );
 }
 
-function AddUser({ open, emailOk, onClose, onDone }: { open: boolean; emailOk: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
-  const [f, setF] = useState({ username: "", full_name: "", email: "", role: "technician" as Role, password: "" });
+function AddUser({ open, emailOk, nickOk, onClose, onDone }: { open: boolean; emailOk: boolean; nickOk: boolean; onClose: () => void; onDone: (m: string, ok: boolean) => void }) {
+  const [f, setF] = useState({ username: "", full_name: "", nickname: "", email: "", role: "technician" as Role, password: "" });
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -366,12 +377,13 @@ function AddUser({ open, emailOk, onClose, onDone }: { open: boolean; emailOk: b
       p_role: f.role,
       p_password: f.password,
     });
-    if (!error && emailOk && f.email && newId) {
-      await sb.from("profiles").update({ email: f.email }).eq("id", newId as string);
+    const extra = { ...(emailOk && f.email && { email: f.email }), ...(nickOk && f.nickname.trim() && { nickname: f.nickname.trim() }) };
+    if (!error && newId && Object.keys(extra).length) {
+      await sb.from("profiles").update(extra).eq("id", newId as string);
     }
     setBusy(false);
     if (!error) {
-      setF({ username: "", full_name: "", email: "", role: "technician", password: "" });
+      setF({ username: "", full_name: "", nickname: "", email: "", role: "technician", password: "" });
       onClose();
     }
     onDone(error ? errMsg(error) : `${f.full_name} added`, !error);
@@ -383,6 +395,12 @@ function AddUser({ open, emailOk, onClose, onDone }: { open: boolean; emailOk: b
           <label className="label">Full name</label>
           <input className="input" required value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
         </div>
+        {nickOk && (
+          <div>
+            <label className="label">Nickname (used in greetings)</label>
+            <input className="input" maxLength={30} placeholder="Their first name if left empty" value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} />
+          </div>
+        )}
         <div>
           <label className="label">Sign-in name</label>
           <input className="input" required autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />

@@ -11,6 +11,8 @@ export interface Profile {
   active: boolean;
   /** Contact email for password resets and notices (not the sign-in name). Added in migration 0013. */
   email: string | null;
+  /** What the home page calls them. Added in migration 0016, so it can be missing. */
+  nickname?: string | null;
   created_at: string;
 }
 

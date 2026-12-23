@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Fingerprint,
   BarChart3,
+  House,
   Boxes,
   ClipboardCheck,
   ClipboardList,
@@ -42,7 +43,8 @@ const ModelIcon = ({ className, ...rest }: React.ComponentProps<typeof BrainCirc
 );
 
 const PAGES: Record<string, Page> = {
-  "/dashboard": { label: "Dashboard", icon: BarChart3 },
+  "/home": { label: "Home", icon: House },
+  "/reports": { label: "Reports", icon: BarChart3 },
   "/parts": { label: "Parts", icon: Boxes },
   "/count": { label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
   "/history": { label: "History", icon: History },
@@ -56,14 +58,15 @@ const PAGES: Record<string, Page> = {
 };
 /** The menu, top to bottom. A group with one page left for the signed-in role shows as that page. */
 const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
-  { label: "Dashboard", icon: BarChart3, hrefs: ["/dashboard"] },
-  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/history"] },
-  { label: "Purchasing", icon: CalendarRange, hrefs: ["/purchasing/orders", "/planning", "/admin/suppliers"] },
+  { label: "Home", icon: House, hrefs: ["/home"] },
+  { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
+  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/purchasing/orders", "/history"] },
+  { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
-const MOBILE_TABS = ["/parts", "/history", "/purchasing/orders", "/dashboard"];
+const MOBILE_TABS = ["/home", "/parts", "/history", "/purchasing/orders"];
 
 const LOGO = (
   <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
@@ -197,7 +200,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
                   setMenuOpen(false);
                   // a page this role cannot open would only say so
                   const page = Object.keys(PAGES).find((h) => isActive(h));
-                  if (page && PAGES[page].roles && !PAGES[page].roles.includes(r as Role)) router.push("/dashboard");
+                  if (page && PAGES[page].roles && !PAGES[page].roles.includes(r as Role)) router.push("/home");
                 },
               }
             : undefined,

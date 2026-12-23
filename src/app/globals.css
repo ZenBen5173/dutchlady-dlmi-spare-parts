@@ -323,6 +323,12 @@
   100% { offset-distance: 100%; opacity: 0; }
 }
 
+/* Home's command box while it listens */
+@keyframes voice-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
 /* AnimatedLucide: draws any lucide icon's strokes on */
 @keyframes icon-draw {
   from { stroke-dashoffset: 1; }

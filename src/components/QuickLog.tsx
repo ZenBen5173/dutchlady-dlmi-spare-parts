@@ -8,6 +8,9 @@ import { PartImage } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { REASONS, parseChatMulti, parseFollowUp, type ChatDraft } from "@/lib/chatParser";
 import { useSpeech } from "@/lib/useSpeech";
+import { onQuickLog } from "@/lib/quickLogBus";
+import { partIsClear } from "@/lib/partMatch";
+import { callName } from "@/lib/greeting";
 import { identify } from "@/lib/snap";
 import Link from "next/link";
 import { cn, errMsg } from "@/lib/utils";
@@ -144,6 +147,22 @@ export function QuickLog() {
       push({ from: "draft", draft: full, candidates, pick: best.id, state: "open", step: clear ? nextStep(full, "part") : "part" });
     });
   }
+
+  // the command bar on the home page hands over messages such as "took 2 o-ring for A3S"
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  useEffect(
+    () =>
+      onQuickLog((t) => {
+        setOpen(true);
+        // still looking up the last message: leave this one in the box to send next
+        if (busyRef.current) setText(t);
+        else sendRef.current(t);
+      }),
+    [],
+  );
 
   // a photo of the part: compare it with the catalogue photos and ask which one it is
   const fileRef = useRef<HTMLInputElement>(null);
@@ -429,7 +448,7 @@ function BotButton({ open, reduce, onClick }: { open: boolean; reduce: boolean; 
   // only keyboard focus (Tab) wakes it; a mouse click also focuses the button, and that must not keep it awake
   const [kbFocus, setKbFocus] = useState(false);
   const { profile } = useApp();
-  const firstName = (profile.full_name || profile.username).trim().split(/\s+/)[0];
+  const firstName = callName(profile);
   // the greeting only shows while the mouse is on the robot
   const greeting = hover && !open;
   // starts one before the first, so the first hover shows line 1
@@ -713,14 +732,6 @@ function nextStep(d: ChatDraft, from: Step): Step {
     if (s === "confirm") return s;
   }
   return "confirm";
-}
-
-/** Whether to ask "which one is it?": skipped when the code was typed exactly or one part clearly wins. */
-function partIsClear(query: string, c: Candidate[]) {
-  if (c.length < 2) return true;
-  const q = query.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (q.length >= 5 && c[0].code.toLowerCase().replace(/[^a-z0-9]/g, "") === q) return true;
-  return c[0].score >= 0.8 && c[1].score < 0.5;
 }
 
 const chip =

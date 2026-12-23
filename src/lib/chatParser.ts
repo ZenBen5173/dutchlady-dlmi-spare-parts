@@ -45,7 +45,7 @@ const REASON_RULES: [RegExp, (typeof REASONS)[number]][] = [
 
 const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-function findNamed(text: string, list: Named[]): Named | null {
+export function findNamed(text: string, list: Named[]): Named | null {
   const t = ` ${text.toLowerCase()} `;
   const tc = compact(text);
   // longest names first so "A3S Filler" beats "A3S"
@@ -65,7 +65,7 @@ function findNamed(text: string, list: Named[]): Named | null {
   return null;
 }
 
-function removeName(text: string, name: string) {
+export function removeName(text: string, name: string) {
   const words = name.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   let out = text.replace(new RegExp(`\\b(?:for|on|at|di|untuk|machine|mesin)?\\s*${words.join("\\s+")}\\b`, "i"), " ");
   if (out === text) out = text.replace(new RegExp(`\\b${words[0]}\\b`, "i"), " ");
