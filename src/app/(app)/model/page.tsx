@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { ModelCore } from "@/components/model/ModelCore";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { SheenRing } from "@/components/ui/sheen-ring";
 import { evaluate, MODEL_CONFIG, predict, RISK_LABEL, type EvalResult, type ModelMovement, type Prediction, type RiskClass, type Scores } from "@/lib/stockModel";
@@ -98,8 +98,8 @@ export default function ModelPage() {
       </div>
 
       {/* status */}
-      <div className="card grid items-center gap-4 p-4 sm:grid-cols-[180px_1fr]">
-        <Core status={status} progress={s.progress} />
+      <div className="card grid items-center gap-4 p-4 sm:grid-cols-[200px_1fr]">
+        <ModelCore status={status} progress={s.progress} />
         <div className="min-w-0">
           <div className={cn("text-2xl font-semibold", busy ? "text-violet-600 dark:text-violet-300" : "text-foreground")}>{STATUS_TEXT[status]}</div>
           <div className="h-5 truncate text-sm text-muted-foreground">
@@ -320,65 +320,5 @@ function TopPart({ row, pred }: { row: PartRow; pred: Prediction }) {
         <div className="h-full rounded-full" style={{ width: `${pred.pOut * 100}%`, background: RISK_TINT[pred.risk] }} />
       </div>
     </Link>
-  );
-}
-
-/** The animated core. It turns slowly while idle, and spins up and pulses while learning. */
-function Core({ status, progress }: { status: ModelStatus; progress: number }) {
-  const reduce = useReducedMotion();
-  const busy = status === "learning" || status === "replaying";
-  const speed = busy ? 0.25 : 1;
-  const spin = (sec: number, rev = false): React.CSSProperties =>
-    reduce ? {} : { transformOrigin: "120px 120px", animation: `${rev ? "model-spin-rev" : "model-spin"} ${sec * speed}s linear infinite` };
-  const circ = 2 * Math.PI * 104;
-  return (
-    <div className={cn("relative mx-auto aspect-square w-full max-w-[180px]", busy ? "text-violet-500" : "text-brand-500")}>
-      <style>{`
-        @keyframes model-spin { to { transform: rotate(360deg) } }
-        @keyframes model-spin-rev { to { transform: rotate(-360deg) } }
-        @keyframes model-ping { 0% { r: 46px; opacity: .6 } 100% { r: 118px; opacity: 0 } }
-        @keyframes model-breathe { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
-      `}</style>
-      <svg viewBox="0 0 240 240" className="size-full" aria-hidden>
-        <defs>
-          <radialGradient id="model-orb">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <g style={spin(60)} opacity={0.5}>
-          {Array.from({ length: 60 }, (_, i) => (
-            <line key={i} x1="120" y1="6" x2="120" y2={i % 5 === 0 ? 16 : 11} stroke="currentColor" strokeWidth={i % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${i * 6} 120 120)`} />
-          ))}
-        </g>
-        <circle cx="120" cy="120" r="104" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="3" />
-        <circle
-          cx="120"
-          cy="120"
-          r="104"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={status === "replaying" ? `${circ * progress} ${circ}` : `${circ * 0.18} ${circ}`}
-          transform="rotate(-90 120 120)"
-          style={status === "replaying" ? undefined : spin(8)}
-        />
-        <g style={spin(24, true)}>
-          <circle cx="120" cy="120" r="86" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="40 14 6 14" />
-        </g>
-        <g style={spin(14)}>
-          <circle cx="120" cy="120" r="70" fill="none" stroke="currentColor" strokeOpacity="0.7" strokeWidth="2" strokeDasharray="70 40" />
-        </g>
-        {busy && !reduce && (
-          <>
-            <circle cx="120" cy="120" r="46" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ animation: "model-ping 1.2s ease-out infinite" }} />
-            <circle cx="120" cy="120" r="46" fill="none" stroke="currentColor" strokeWidth="1" style={{ animation: "model-ping 1.2s ease-out .6s infinite" }} />
-          </>
-        )}
-        <circle cx="120" cy="120" r="48" fill="url(#model-orb)" style={reduce ? undefined : { animation: `model-breathe ${busy ? 0.8 : 3.2}s ease-in-out infinite` }} />
-      </svg>
-      {status === "replaying" && <div className="absolute inset-0 grid place-items-center text-sm font-semibold text-foreground">{Math.round(progress * 100)}%</div>}
-    </div>
   );
 }
