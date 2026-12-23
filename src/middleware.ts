@@ -8,9 +8,6 @@ const SETUP_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name=
 </body></html>`;
 
 export async function middleware(request: NextRequest) {
-  // the practice stock count has sample data only: no sign-in and no database
-  if (request.nextUrl.pathname.startsWith("/try/")) return NextResponse.next({ request });
-
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!supabaseUrl || !supabaseKey) {
