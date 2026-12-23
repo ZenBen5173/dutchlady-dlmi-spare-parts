@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
+    "preview": "node scripts/preview.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run"
