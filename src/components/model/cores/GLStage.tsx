@@ -143,7 +143,8 @@ export function GLStage({
 
     const frame = (dt: number) => {
       const { status: st, progress: pr, pulseKey: pk } = live.current;
-      if ((st === "learning" && prev !== "learning") || pk !== prevKey) pulse = 1;
+      // pulse only when the model really learns a new movement: idle -> learning, not the first load or a retrain
+      if ((st === "learning" && prev === "idle") || pk !== prevKey) pulse = 1;
       prevKey = pk;
       prev = st;
       energy += ((busyOf(st) ? 1 : 0) - energy) * Math.min(1, dt * 2.5);
