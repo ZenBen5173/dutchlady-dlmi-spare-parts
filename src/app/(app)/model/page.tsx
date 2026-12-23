@@ -58,7 +58,7 @@ export default function ModelPage() {
         if (data.length < 1000) break;
       }
       const lead = new Map(parts.map((p) => [p.part_id, p.lead_time_days]));
-      const res = evaluate(rows, { nParts: parts.length || 1500, leadDays: (id) => lead.get(id) ?? MODEL_CONFIG.defaultLeadDays, warmupDays: 14 });
+      const res = evaluate(rows, { nParts: parts.length || 1500, leadDays: (id) => lead.get(id) ?? MODEL_CONFIG.defaultLeadDays, warmupDays: 14, partIds: parts.map((p) => p.part_id) });
       if (!gone) setEvalRes(res);
     })();
     return () => {
@@ -135,7 +135,10 @@ export default function ModelPage() {
               rows={[
                 { label: "Will run out", scores: evalRes.stockout?.model ?? null },
                 { label: `Used in ${evalRes.horizonDays} days`, scores: evalRes.usage.model },
+                { label: "Random guess", scores: evalRes.usage.random, muted: true },
               ]}
+              cases={evalRes.usage.model.cases}
+              yes={evalRes.usage.model.positives}
               mae={evalRes.maeModel}
               maeRule={evalRes.maeRule}
             />
@@ -222,7 +225,19 @@ const METRIC_HELP: Record<string, string> = {
   AUC: "How well it ranks yes cases above no cases. 0.5 is guessing, 1 is perfect.",
 };
 
-function MetricsTable({ rows, mae, maeRule }: { rows: { label: string; scores: Scores | null }[]; mae: number; maeRule: number }) {
+function MetricsTable({
+  rows,
+  mae,
+  maeRule,
+  cases,
+  yes,
+}: {
+  rows: { label: string; scores: Scores | null; muted?: boolean }[];
+  mae: number;
+  maeRule: number;
+  cases: number;
+  yes: number;
+}) {
   const cols = ["Accuracy", "Precision", "Recall", "F1", "AUC"] as const;
   const val = (s: Scores, c: (typeof cols)[number]) =>
     c === "Accuracy" ? pct(s.accuracy) : c === "Precision" ? pct(s.precision) : c === "Recall" ? pct(s.recall) : c === "F1" ? pct(s.f1) : Number.isFinite(s.auc) ? s.auc.toFixed(2) : "—";
@@ -246,11 +261,11 @@ function MetricsTable({ rows, mae, maeRule }: { rows: { label: string; scores: S
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.label} className="border-t border-border">
+            <tr key={r.label} className={cn("border-t border-border", r.muted && "text-muted-foreground")}>
               <td className="py-2 pr-2 text-left whitespace-nowrap">{r.label}</td>
               {r.scores && r.scores.positives > 0 ? (
                 cols.map((c) => (
-                  <td key={c} className="py-2 text-center font-semibold tabular-nums">
+                  <td key={c} className={cn("py-2 text-center tabular-nums", !r.muted && "font-semibold")}>
                     {val(r.scores!, c)}
                   </td>
                 ))
@@ -266,6 +281,9 @@ function MetricsTable({ rows, mae, maeRule }: { rows: { label: string; scores: S
       <p className="mt-3 text-sm text-muted-foreground">
         Average miss: <b className="text-foreground tabular-nums">{mae.toFixed(2)} units</b>, was {maeRule.toFixed(2)}
       </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Tested on <b className="text-foreground tabular-nums">{cases.toLocaleString()}</b> part-weeks, {yes.toLocaleString()} used
+      </p>
     </div>
   );
 }
@@ -276,7 +294,10 @@ function PerformanceHelp() {
       <p>Tested on movements the model had not seen: it steps through the history a week at a time, predicts the next 30 days, then learns that week.</p>
       <p>
         <strong>Will run out</strong>: did the part run out within its lead time (the model says yes at Medium or High risk). <strong>Used in 30 days</strong>: was the part
-        taken at all in the next 30 days.
+        taken at all in the next 30 days, asked for every part each week. The yes/no cut-off is learned only from weeks whose outcome was already known.
+      </p>
+      <p>
+        <strong>Random guess</strong>: a coin flip for each part. Its precision equals how often parts are really used, so the model is useful when its precision is well above it.
       </p>
       <p>
         <strong>Average miss</strong>: how far the forecast of units used over the next 30 days was from what was really taken, on average per part. &quot;Was&quot; is the old rule the app used before. Lower is better.

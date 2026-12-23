@@ -29,7 +29,10 @@ export const MODEL_CONFIG = {
   highP: 0.3,
   /** … and Medium risk. */
   mediumP: 0.1,
-  /** Chance of use at or above which the model says a part will be used in the next 30 days. */
+  /**
+   * Starting cut-off for "will it be used in the next 30 days?". In the evaluation the cut-off is learned
+   * from outcomes already known at each check (see evaluate), so this is only the default for live use.
+   */
   usedP: 0.2,
   /** Lead time used when a part and its supplier have none. */
   defaultLeadDays: 14,
@@ -387,8 +390,10 @@ export interface EvalResult {
   rmseModel: number;
   rmseRule: number;
   rmseNaive: number;
-  /** "Will this part be used in the next horizonDays?" */
-  usage: { model: Scores; rule: Scores };
+  /** "Will this part be used in the next horizonDays?" Random is a fair coin, for comparison. */
+  usage: { model: Scores; rule: Scores; random: Scores };
+  /** The yes/no cut-off the model had learned by the last check (null while no outcome was known yet). */
+  usedCutoff: number | null;
   /** "Will this part run out within its lead time?" (model says yes at Medium or High), where the balance is known. */
   stockout: { model: Scores; rule: Scores } | null;
 }
@@ -397,20 +402,24 @@ export interface EvalResult {
  * Prequential ("test, then train") evaluation: walk through history one week at a time. At each checkpoint the
  * model has only learned movements before it, predicts the next horizonDays for every part it has seen, and
  * only then learns that week's movements. So every prediction is scored on movements it has not seen.
+ *
+ * "Will it be used?" is asked for every part in partIds (most real use is of parts with no history yet), and the
+ * yes/no cut-off at each check is the one that gave the best F1 on checks whose 30 days had already ended, so it
+ * is learned from the past only. Until any such outcome is known the model says no.
  */
 export function evaluate(
   rows: ModelMovement[],
-  opts: { horizonDays?: number; stepDays?: number; warmupDays?: number; nParts?: number; leadDays?: (partId: number) => number } = {},
+  opts: { horizonDays?: number; stepDays?: number; warmupDays?: number; nParts?: number; leadDays?: (partId: number) => number; partIds?: number[] } = {},
 ): EvalResult {
   const H = opts.horizonDays ?? 30;
   const step = (opts.stepDays ?? 7) * DAY;
   const nParts = opts.nParts ?? 1500;
   const lead = opts.leadDays ?? (() => MODEL_CONFIG.defaultLeadDays);
   const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
-  const useM: { score: number; pred: boolean; y: boolean }[] = [];
-  const useR: typeof useM = [];
-  const soM: typeof useM = [];
-  const soR: typeof useM = [];
+  const useM: { score: number; pred: boolean; y: boolean; c: number }[] = [];
+  const useR: { score: number; pred: boolean; y: boolean }[] = [];
+  const soM: typeof useR = [];
+  const soR: typeof useR = [];
   let n = 0, checkpoints = 0, aeM = 0, aeR = 0, aeN = 0, seM = 0, seR = 0, seN = 0;
 
   if (sorted.length) {
@@ -441,8 +450,8 @@ export function evaluate(
         if (r.type === "take") actual.set(r.part_id, (actual.get(r.part_id) ?? 0) + Math.abs(r.qty));
         if (r.balance_after != null && r.balance_after <= 0 && !hitZero.has(r.part_id)) hitZero.set(r.part_id, ts[j]);
       }
-      for (const pidStr of Object.keys(m.parts)) {
-        const pid = Number(pidStr);
+      const ids = new Set<number>([...(opts.partIds ?? []), ...Object.keys(m.parts).map(Number)]);
+      for (const pid of ids) {
         const st = m.parts[pid];
         const post = posterior(m, pid, c, nParts);
         const predUnits = post.unitsPerDay * H;
@@ -457,11 +466,11 @@ export function evaluate(
         seR += (ruleUnits - act) ** 2;
         seN += act ** 2;
         const pUsed = probAtLeast(post.alpha, post.beta, H, 1);
-        useM.push({ score: pUsed, pred: pUsed >= MODEL_CONFIG.usedP, y: act > 0 });
+        useM.push({ score: pUsed, pred: false, y: act > 0, c });
         useR.push({ score: ruleUnits, pred: ruleUnits >= 0.5, y: act > 0 });
 
         // stock-out within lead time, only where the shelf balance is known and above zero
-        if (st.balance != null && st.balance > 0) {
+        if (st && st.balance != null && st.balance > 0) {
           const L = lead(pid);
           const z = hitZero.get(pid);
           const truth = z != null && z <= c + L * DAY;
@@ -472,6 +481,13 @@ export function evaluate(
         }
       }
     }
+  }
+  // the yes/no cut-off at each check: best F1 on checks whose outcome was already known, so it never sees the future
+  let cutoff: number | null = null;
+  const checks = [...new Set(useM.map((r) => r.c))].sort((a, b) => a - b);
+  for (const c of checks) {
+    cutoff = bestCutoff(useM.filter((r) => r.c + H * DAY <= c));
+    for (const r of useM) if (r.c === c) r.pred = cutoff != null && r.score >= cutoff;
   }
   const d = Math.max(1, n);
   return {
@@ -484,9 +500,36 @@ export function evaluate(
     rmseModel: Math.sqrt(seM / d),
     rmseRule: Math.sqrt(seR / d),
     rmseNaive: Math.sqrt(seN / d),
-    usage: { model: scores(useM), rule: scores(useR) },
+    usage: { model: scores(useM), rule: scores(useR), random: coin(useM.length, useM.filter((r) => r.y).length) },
+    usedCutoff: cutoff,
     stockout: soM.length ? { model: scores(soM), rule: scores(soR) } : null,
   };
+}
+
+/** The score cut-off with the best F1 on cases whose outcome is known, or null if none of them was a yes. */
+function bestCutoff(rows: { score: number; y: boolean }[]) {
+  const pos = rows.filter((r) => r.y).length;
+  if (!pos) return null;
+  const sorted = [...rows].sort((a, b) => b.score - a.score);
+  let tp = 0, fp = 0, best = -1, cut: number | null = null;
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].y) tp++;
+    else fp++;
+    if (i + 1 < sorted.length && sorted[i + 1].score === sorted[i].score) continue;
+    const f1 = (2 * tp) / (tp + fp + pos);
+    if (f1 > best) {
+      best = f1;
+      cut = sorted[i].score;
+    }
+  }
+  return cut;
+}
+
+/** Expected scores of a fair coin: says yes to half of the cases at random. */
+function coin(cases: number, positives: number): Scores {
+  const tp = positives / 2, fn = positives / 2, fp = (cases - positives) / 2, tn = fp;
+  const precision = cases ? positives / cases : NaN;
+  return { cases, positives, tp, fp, tn, fn, accuracy: 0.5, precision, recall: 0.5, f1: precision ? (2 * precision * 0.5) / (precision + 0.5) : NaN, auc: 0.5 };
 }
 
 /** Area under the ROC curve, by ranking (ties count half). */
