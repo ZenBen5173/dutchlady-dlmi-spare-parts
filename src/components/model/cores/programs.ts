@@ -17,6 +17,13 @@ float noise3(vec3 p){
 float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<5;i++){ s+=a*noise3(p); p=p*2.03+vec3(1.7,9.2,3.1); a*=0.5; } return s; }
 mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
 vec2 centered(){ return (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y) * 2.0; }
+// distance to a progress arc of radius R that starts at the top and runs clockwise for prog (0..1), with round ends
+float arcDist(vec2 uv, float R, float prog){
+  float ang = mod(PI * 0.5 - atan(uv.y, uv.x), 2.0 * PI) / (2.0 * PI);
+  if (ang <= prog) return abs(length(uv) - R);
+  float e = prog * 2.0 * PI;
+  return min(length(uv - vec2(0.0, R)), length(uv - R * vec2(sin(e), cos(e))));
+}
 vec4 out4(vec3 c){ c = 1.0 - exp(-c); float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0); return vec4(c, a); }
 `;
 
@@ -107,8 +114,7 @@ void main(){
 
   // retraining progress arc
   if (uProgress > 0.0) {
-    float ang = mod(PI * 0.5 - a, 2.0 * PI) / (2.0 * PI);
-    c += col1 * line(r - 0.97, 0.004) * step(ang, uProgress) * 1.6;
+    c += col1 * line(arcDist(uv, 0.97, uProgress), 0.004) * 1.6;
   }
   // faint scanlines and outer fade
   c *= 0.94 + 0.06 * sin(gl_FragCoord.y * 1.5 + uT * 10.0);
@@ -141,7 +147,8 @@ void main(){
   vec3 c = vec3(0.0);
 
   // halo around the ball
-  float halo = exp(-max(r - R, 0.0) * 6.0) * smoothstep(R - 0.02, R + 0.02, r);
+  // fades to nothing before the canvas edge, so it never looks cut off
+  float halo = exp(-max(r - R, 0.0) * 7.0) * smoothstep(R - 0.02, R + 0.02, r) * smoothstep(1.12, 0.8, r);
   c += mix(cA, cB, 0.5 + 0.5 * sin(a + uT)) * halo * (0.35 + 0.4 * e + uPulse * 0.6);
 
   if (r < R) {
@@ -177,8 +184,8 @@ void main(){
   }
   // retraining progress ring
   if (uProgress > 0.0) {
-    float ang = mod(PI * 0.5 - a, 2.0 * PI) / (2.0 * PI);
-    c += cB * (0.004 / (abs(r - (R + 0.12)) + 0.004)) * step(ang, uProgress) * 1.5;
+    float d = arcDist(uv, 0.72 + 0.14, uProgress);
+    c += cB * (smoothstep(0.006, 0.0, d) + 0.5 * exp(-d * 60.0)) * 1.5;
   }
   gl_FragColor = out4(c * 1.2);
 }`,
