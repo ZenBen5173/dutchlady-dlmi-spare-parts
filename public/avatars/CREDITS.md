@@ -14,7 +14,8 @@ demo staff, not pictures of the real people named in the app.
 | tech1.jpg  | Hafiz Rahman (Technician) | @miracletwentyone| https://unsplash.com/@miracletwentyone · photo-1507003211169-0a1dd7228f2d |
 | tech2.jpg  | Kumar Selvam (Technician) | @kaps3666        | https://unsplash.com/@kaps3666 · photo-1577933679437-f3171f9b963a |
 
-Ben keeps his initials (he is a real person), so there is no `ben.jpg`.
+Real people have no file here, because this repo is public. An admin uploads their photo in the app
+(account menu, Profile photo, or the Users page) and it is kept in the private photo storage.
 
 To replace any photo, drop a new square JPEG at `public/avatars/<username>.jpg`.
 If a file is missing, the app falls back to the person's initials automatically.

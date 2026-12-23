@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useAvatarUrl } from "@/lib/avatars";
 import { cn } from "@/lib/utils";
 
 export function userInitials(name: string) {
@@ -14,8 +15,7 @@ export function userInitials(name: string) {
 }
 
 /**
- * A person's photo from /avatars/<username>.jpg, falling back to their initials
- * if there is no file for them (so it works with or without the photos present).
+ * A person's uploaded photo, else the demo photo in /avatars/<username>.jpg, else their initials.
  */
 export function UserAvatar({
   username,
@@ -28,19 +28,26 @@ export function UserAvatar({
   size?: number;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const uploaded = useAvatarUrl(username);
+  // the pictures that would not load, so a failed one falls through to the next choice
+  const [failed, setFailed] = useState<string[]>([]);
   const box = { width: size, height: size };
 
-  if (username && !failed) {
+  // still looking: a blank circle, so the demo photo or initials don't flash up before the real photo
+  if (uploaded === undefined) {
+    return <span className={cn("shrink-0 rounded-full bg-brand-50", className)} style={box} role="img" aria-label={name} />;
+  }
+  const src = [uploaded, username && `/avatars/${username}.jpg`].find((s) => s && !failed.includes(s));
+  if (src) {
     return (
-      // a static file in /public, with an initials fallback on error — next/image adds no value here
+      // a small signed or static file, with a fallback on error — next/image adds no value here
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={`/avatars/${username}.jpg`}
+        src={src}
         alt={name}
         width={size}
         height={size}
-        onError={() => setFailed(true)}
+        onError={() => setFailed((f) => [...f, src])}
         className={cn("shrink-0 rounded-full bg-brand-50 object-cover", className)}
         style={box}
       />
