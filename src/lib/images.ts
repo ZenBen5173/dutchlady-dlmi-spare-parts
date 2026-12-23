@@ -63,6 +63,8 @@ async function flush() {
 }
 
 function request(path: string, cb: (url: string | null) => void) {
+  // the practice count's drawings are files of the app itself, not photos in the bucket
+  if (path.startsWith("/")) return cb(path);
   loadStored();
   const hit = cache.get(path);
   if (hit) return cb(hit);

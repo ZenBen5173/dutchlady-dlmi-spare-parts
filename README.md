@@ -11,7 +11,7 @@ are alerted before a critical spare runs out.
 | Area | Screens |
 |---|---|
 | Technicians | Parts catalogue with search by any code or words, filters by machine / station / bin / stock level, multi-select, take and return with live stock, quick grab now and finish the details later in **My logs**, "needs restock" flag |
-| Storekeeper (User A) | Everything above, plus registering out-of-stock parts in SAP, receiving stock, and **stock counts** that show the gap between shelf and records |
+| Storekeeper (User A) | Everything above, plus registering out-of-stock parts in SAP, receiving stock, and **stock counts**: lock a few shelves or the whole store, count blind, count big differences again with a reason, and have a second person sign off before stock changes. `/try/count` is the same flow on sample data, with no sign-in or database |
 | Buyers (Users B and C) | **Restock** board (alerted → registered in SAP → ordered → received), part settings (threshold, restock amount, reorder point, lead time, supplier, sourcing, warranty), suppliers |
 | Admin | Users and roles, data issues queue from the Excel import, all of the above |
 | Everyone | **Home**: greeting, a command box (rule-based, no AI model) that takes typed or spoken words and logs, orders, opens pages and finds parts, then a list of what needs attention and three key numbers. **Reports**: the full stock view, ABC analysis (parts ranked by money used or held) and savings (cheaper parts of the same type, size and material, shipping saved by ordering together), marked where prices are estimates. **History**: full audit trail with CSV export and a printable PDF audit report. **Quick log (chat)**: type "took 2 o-ring for A3S, leaking", confirm the match. **Procedures** library |
