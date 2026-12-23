@@ -5,6 +5,7 @@ import { useApp } from "@/components/AppProvider";
 import { FilterPane, type Chip, type Facet, type Hit, type Rule } from "@/components/ui/search-bar";
 import { setFilters } from "@/components/gustflow-table/filterStore";
 import { signImageUrls } from "@/lib/images";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, StockStatus } from "@/lib/types";
 import { STATUS_STYLE } from "@/lib/utils";
@@ -40,15 +41,15 @@ export function usePartSearch(id: string) {
   // read ?bin= (shelf QR labels) the same way on the server and in the browser, so hydration matches
   const [bin, setBin] = useState(params.get("bin") ?? "");
   // the full active list, loaded once; searching and filtering happen on it in the browser, so they're instant
-  const [all, setAll] = useState<Part[]>([]);
+  const [all, setAll] = useLastSeen<Part[]>("parts", []);
   const [recent, setRecent] = useState<string[]>([]);
-  const [photos, setPhotos] = useState<Map<string, string>>(new Map());
-  const [loading, setLoading] = useState(true);
+  const [photos, setPhotos] = useLastSeen<Map<string, string>>("part-photos", new Map());
+  // a list kept from the last visit is shown at once and refreshed quietly
+  const [loading, setLoading] = useState(all.length === 0);
   const reqId = useRef(0);
 
   const load = useCallback(async () => {
     const req = ++reqId.current;
-    setLoading(true);
     const page = (from: number) =>
       supabaseBrowser()
         .from("parts")
@@ -71,7 +72,7 @@ export function usePartSearch(id: string) {
     // photos are in a private bucket: sign them in one batch so the cards get plain URLs
     const urls = await signImageUrls(list.map((p) => p.image_path ?? ""));
     if (req === reqId.current) setPhotos(new Map(urls));
-  }, []);
+  }, [setAll, setPhotos]);
 
   useEffect(() => {
     load();
@@ -113,7 +114,7 @@ export function usePartSearch(id: string) {
     return () => {
       sb.removeChannel(ch);
     };
-  }, [id]);
+  }, [id, setAll]);
 
   const stationOptions = useMemo(() => stations.filter((s) => machineId === "" || s.machine_id === machineId), [stations, machineId]);
 

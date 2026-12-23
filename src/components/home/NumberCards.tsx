@@ -1,16 +1,17 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { rm } from "@/components/reports/common";
 import type { Kpis } from "@/components/stock/StockDonuts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useLastSeen } from "@/lib/lastSeen";
 import { byMonth } from "@/lib/months";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { HomeWork } from "./useHomeWork";
 
 /** Units taken in each of the last 12 months, oldest first. Null when it could not be read. */
 function useMonthlyTakes() {
-  const [months, setMonths] = useState<number[] | null | undefined>(undefined);
+  const [months, setMonths] = useLastSeen<number[] | null | undefined>("monthly-takes", undefined);
   useEffect(() => {
     const now = new Date();
     const since = new Date(now.getFullYear(), now.getMonth() - 11, 1);
@@ -22,7 +23,7 @@ function useMonthlyTakes() {
       .order("created_at", { ascending: false })
       .limit(1000)
       .then(({ data }) => setMonths(data ? byMonth(data.map((m) => ({ at: m.created_at as string, n: Math.abs(m.qty as number) })), now) : null));
-  }, []);
+  }, [setMonths]);
   return months;
 }
 

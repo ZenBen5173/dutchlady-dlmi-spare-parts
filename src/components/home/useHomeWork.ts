@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useApp } from "@/components/AppProvider";
+import { useLastSeen } from "@/lib/lastSeen";
 import { daysUntil, notSetUp } from "@/lib/orders";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -58,9 +59,9 @@ async function load(userId: string): Promise<HomeWork> {
 /** Null while loading. */
 export function useHomeWork() {
   const { profile } = useApp();
-  const [work, setWork] = useState<HomeWork | null>(null);
+  const [work, setWork] = useLastSeen<HomeWork | null>("home-work", null);
   useEffect(() => {
     load(profile.id).then(setWork, () => setWork(NOTHING));
-  }, [profile.id]);
+  }, [profile.id, setWork]);
   return work;
 }

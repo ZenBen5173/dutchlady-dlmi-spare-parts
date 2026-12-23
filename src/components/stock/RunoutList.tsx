@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { PartRow } from "@/components/PartRow";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { PartRisk } from "@/lib/types";
 import { cn, fmtDate } from "@/lib/utils";
@@ -33,10 +34,10 @@ const soon = (days: number | null) => (days === null ? "—" : days <= 0 ? "Toda
 /** The parts that run out first, on the home page and in Reports. */
 export function RunoutList() {
   // undefined while loading
-  const [runout, setRunout] = useState<Runout[] | null | undefined>(undefined);
+  const [runout, setRunout] = useLastSeen<Runout[] | null | undefined>("runout", undefined);
   useEffect(() => {
     loadRunout().then(setRunout, () => setRunout(null));
-  }, []);
+  }, [setRunout]);
   return (
     <section id="run-out" className="card scroll-mt-20 p-4">
       <h2 className="mb-2 section-title">Likely to run out next</h2>
