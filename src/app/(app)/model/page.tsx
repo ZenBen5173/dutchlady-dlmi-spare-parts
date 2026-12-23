@@ -248,21 +248,24 @@ function MetricsTable({ rows, mae, maeRule }: { rows: { label: string; scores: S
           {rows.map((r) => (
             <tr key={r.label} className="border-t border-border">
               <td className="py-2 pr-2 text-left whitespace-nowrap">{r.label}</td>
-              {cols.map((c) => (
-                <td key={c} className="py-2 text-center font-semibold tabular-nums">
-                  {r.scores && r.scores.positives > 0 ? val(r.scores, c) : "—"}
+              {r.scores && r.scores.positives > 0 ? (
+                cols.map((c) => (
+                  <td key={c} className="py-2 text-center font-semibold tabular-nums">
+                    {val(r.scores!, c)}
+                  </td>
+                ))
+              ) : (
+                <td colSpan={cols.length} className="py-2 text-center text-muted-foreground">
+                  Not enough data
                 </td>
-              ))}
+              )}
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span>
-          Forecast error <b className="text-foreground tabular-nums">{mae.toFixed(2)}</b> units (old rule {maeRule.toFixed(2)})
-        </span>
-        {rows.some((r) => !r.scores || r.scores.positives === 0) && <span>— means no real cases yet</span>}
-      </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Average miss: <b className="text-foreground tabular-nums">{mae.toFixed(2)} units</b>, was {maeRule.toFixed(2)}
+      </p>
     </div>
   );
 }
@@ -276,7 +279,7 @@ function PerformanceHelp() {
         taken at all in the next 30 days.
       </p>
       <p>
-        <strong>Forecast error</strong>: average gap, in units per part, between the forecast and what was really taken over 30 days.
+        <strong>Average miss</strong>: how far the forecast of units used over the next 30 days was from what was really taken, on average per part. &quot;Was&quot; is the old rule the app used before. Lower is better.
       </p>
     </>
   );
