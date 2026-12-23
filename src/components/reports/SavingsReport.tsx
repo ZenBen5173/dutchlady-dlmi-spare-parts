@@ -5,11 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { ColumnDef } from "@/components/gustflow-table/types";
-import { PartCell, TabHeader } from "@/components/planning/common";
+import { PartCell } from "@/components/planning/common";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cheaperSwaps, unitsUsed, type Swap } from "@/lib/spend";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { Basis, Loading, LoadError, rm, usageBasis } from "./common";
+import { SwapRow } from "./SwapRow";
+import { Estimate, Loading, LoadError, ReportTitle, rm, Toggle, usageBasis } from "./common";
 import { useSpend, type SpendPart } from "./useSpend";
 
 type Row = { id: string; s: Swap<SpendPart>; name: string; code: string; price: number; cheaper: string; cheaperPrice: number; perUnit: number; perYear: number; use: string; basis: string };
@@ -31,6 +32,8 @@ export function SavingsReport() {
   const router = useRouter();
   const { suppliers, can } = useApp();
   const { spend, error } = useSpend();
+  const [view, setView] = useState<"list" | "table">("list");
+  const [more, setMore] = useState(false);
   const [shipping, setShipping] = useState<Shipping[] | null | undefined>(undefined);
   useEffect(() => {
     loadShipping().then(setShipping, () => setShipping(null));
@@ -104,68 +107,89 @@ export function SavingsReport() {
 
   if (error) return <LoadError msg={error} />;
   if (!spend) return <Loading />;
-  const sure = swaps.filter((s) => s.exact);
-  const year = sure.reduce((t, s) => t + s.perYear, 0);
-  const guess = swaps.length - sure.length;
+  // the total and the short list hold only parts that were used and have two exact prices
+  const main = swaps.filter((s) => s.exact && s.perYear > 0);
+  const others = swaps.filter((s) => !main.includes(s));
+  const year = main.reduce((t, s) => t + s.perYear, 0);
   const costed = shipping?.filter((s) => s.saved > 0) ?? [];
+  const nameOf = (p: SpendPart) => (p.supplier_id && supplier.get(p.supplier_id)) || "No supplier set";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <section className="space-y-4">
-        <TabHeader title="Cheaper parts of the same spec" line="Each part's price and supplier next to a cheaper part of the same size already in the catalogue.">
-          <p>Two parts are matched when they have the same size and the same standard, or the same size and type when no standard is given.</p>
-          <p>A match is a lead to check, not proof that they are interchangeable. Compare the drawing or datasheet before buying.</p>
-        </TabHeader>
-        <Basis
-          lines={[
-            ...usageBasis(spend.moves),
-            guess > 0 && `${guess} of ${swaps.length} matches use an estimated price, so they are left out of the total.`,
-          ]}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ReportTitle title="Cheaper parts of the same spec">
+            <p>Pairs in the catalogue with the same type, size and material, where one costs less.</p>
+            <p>Check the drawing before buying. OEM only and food contact parts need approval first.</p>
+          </ReportTitle>
+          {swaps.length > 0 && (
+            <Toggle
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "list", label: "List" },
+                { value: "table", label: "Table" },
+              ]}
+            />
+          )}
+        </div>
         {swaps.length === 0 ? (
           <p className="card p-6 text-sm text-slate-500">No cheaper part of the same spec was found.</p>
         ) : (
           <>
-            <div className="card flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-4">
-              <span className="font-display text-3xl font-semibold tracking-tight tabular-nums">{rm(year)}</span>
-              <span className="text-sm text-muted-foreground">
-                could be saved a year, from {sure.filter((s) => s.perYear > 0).length} used {sure.filter((s) => s.perYear > 0).length === 1 ? "part" : "parts"} with exact prices{sure.some((x) => x.perYear > 0 && !x.allowed) && ", once the swaps are approved"}
-              </span>
+            <div className="card flex flex-wrap items-center gap-x-3 gap-y-2 px-6 py-6">
+              <p className="flex items-baseline gap-2.5">
+                <span className="font-display text-4xl font-semibold tracking-tight tabular-nums md:text-5xl">{rm(year)}</span>
+                <span className="text-lg text-muted-foreground">a year</span>
+              </p>
+              <div className="flex gap-1.5 sm:ml-auto">
+                {main.some((s) => !s.allowed) && <StatusBadge status={APPROVAL} />}
+                <Estimate lines={[...usageBasis(spend.moves), "Only used parts with two exact prices are counted."]} />
+              </div>
             </div>
-            <DataTable columns={columns} data={data} viewId="dlmi-savings" titleKey="name" onRowClick={(row) => router.push(`/parts/${(row as Row).id}`)} pageSize={25} paginated canChangeType={false} exportable="dlmi-savings" />
+            {view === "table" ? (
+              <DataTable columns={columns} data={data} viewId="dlmi-savings" titleKey="name" onRowClick={(row) => router.push(`/parts/${(row as Row).id}`)} pageSize={25} paginated canChangeType={false} exportable="dlmi-savings" />
+            ) : (
+              <>
+                {(main.length > 0 || more) && (
+                  <ul className="card divide-y divide-border overflow-hidden">
+                    {(more ? [...main, ...others] : main).map((s) => (
+                      <SwapRow key={s.part.id} swap={s} supplierOf={nameOf} />
+                    ))}
+                  </ul>
+                )}
+                {others.length > 0 && (
+                  <button className="btn-secondary mx-auto flex" aria-expanded={more} onClick={() => setMore(!more)}>
+                    {more ? "Show less" : `Show ${others.length} more`}
+                  </button>
+                )}
+              </>
+            )}
           </>
         )}
       </section>
 
-      <section>
-        <TabHeader title="Shipping saved by ordering together" line="For parts that need ordering now, one delivery for each supplier instead of one for each part.">
-          <p>The supplier&apos;s shipping cost times the deliveries avoided. The parts are listed under Planning, Combined orders.</p>
-        </TabHeader>
-        {shipping === undefined ? (
-          <Loading />
-        ) : shipping === null ? (
-          <LoadError msg="reorder suggestions" />
-        ) : costed.length ? (
+      {costed.length > 0 && (
+        <section className="space-y-4">
+          <ReportTitle title="Shipping saved by ordering together">
+            <p>One delivery for each supplier instead of one for each part that needs ordering now.</p>
+          </ReportTitle>
           <ul className="card divide-y divide-border">
             {costed.map((s) => (
-              <li key={s.supplier} className="flex items-center gap-4 px-4 py-3 text-sm">
+              <li key={s.supplier} className="flex items-center gap-4 px-5 py-4">
                 <span className="min-w-0 flex-1 truncate font-medium">{s.supplier}</span>
-                <span className="text-muted-foreground">{s.parts} parts</span>
+                <span className="text-sm text-muted-foreground">{s.parts} parts</span>
                 <span className="w-24 text-right font-semibold tabular-nums">{rm(s.saved, true)}</span>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="card p-6 text-sm text-slate-500">
-            {shipping.some((s) => s.parts > 1) ? "The suppliers with several parts to order have no shipping cost on record, so this can't be worked out yet." : "No supplier has more than one part to order right now."}
-          </p>
-        )}
-        {costed.length > 0 && can("storekeeper", "buyer", "admin") && (
-          <Link href="/planning?tab=combined" className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">
-            Open combined orders
-          </Link>
-        )}
-      </section>
+          {can("storekeeper", "buyer", "admin") && (
+            <Link href="/planning?tab=combined" className="inline-block text-sm font-medium text-brand-700 hover:underline">
+              Open combined orders
+            </Link>
+          )}
+        </section>
+      )}
     </div>
   );
 }

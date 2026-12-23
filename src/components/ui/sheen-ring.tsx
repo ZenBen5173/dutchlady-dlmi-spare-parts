@@ -22,6 +22,10 @@ export function SheenRing({
   stroke = 20,
   spin = 40,
   className,
+  format = (v) => v.toLocaleString(),
+  legend = true,
+  picked = null,
+  onPick,
 }: {
   segments: Segment[];
   /** Under the total in the centre. */
@@ -31,10 +35,18 @@ export function SheenRing({
   /** Seconds for one full turn. */
   spin?: number;
   className?: string;
+  /** How the figure in the centre is written. */
+  format?: (v: number) => string;
+  /** False when the page draws its own list beside the ring. */
+  legend?: boolean;
+  /** The segment kept in focus while nothing is hovered. */
+  picked?: number | null;
+  onPick?: (index: number) => void;
 }) {
   const reduce = useReducedMotion();
   const maskId = `ring-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const [active, setActive] = useState<number | null>(null);
+  const [hovered, setActive] = useState<number | null>(null);
+  const active = hovered ?? picked;
 
   const mid = size / 2;
   const r = (size - stroke) / 2 - 3;
@@ -110,7 +122,9 @@ export function SheenRing({
                       strokeDasharray={arcs[i].dash}
                       strokeDashoffset={arcs[i].offset}
                       style={{ pointerEvents: "stroke" }}
+                      className={onPick && "cursor-pointer"}
                       onPointerEnter={() => setActive(i)}
+                      onClick={() => onPick?.(i)}
                     />
                   </g>
                 ) : null,
@@ -126,13 +140,13 @@ export function SheenRing({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">{(shown?.value ?? total).toLocaleString()}</p>
+            <p className="font-display text-3xl font-semibold tracking-tight whitespace-nowrap tabular-nums">{format(shown?.value ?? total)}</p>
             <p className="mx-auto max-w-24 text-xs leading-tight text-muted-foreground">{shown?.label ?? caption}</p>
           </motion.div>
         </div>
       </div>
 
-      <ul className="min-w-48 flex-1">
+      {legend && <ul className="min-w-48 flex-1">
         {segments.map((s, i) => (
           <motion.li
             key={s.label}
@@ -149,7 +163,7 @@ export function SheenRing({
             <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">{share(s.value)}</span>
           </motion.li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }

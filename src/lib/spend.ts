@@ -51,6 +51,37 @@ export function abc<P extends PricedPart>(parts: P[], unitsOf: (p: P) => number)
   });
 }
 
+// the names of one material, so a part listed under either name still matches
+const MATERIAL: Record<string, string> = { buna: "nbr", nitrile: "nbr", viton: "fkm", fpm: "fkm", vmq: "silicone", teflon: "ptfe" };
+const MATERIALS = new Set(["nbr", "hnbr", "fkm", "epdm", "silicone", "ptfe", "turcon", "pom", "peek", "nylon", "steel", "stainless", "brass", "bronze", "aluminium", "plastic", "rubber"]);
+
+/** The words, sizes and codes in a part's name. "- Pos. 510" is only its place on a drawing, so it is left out. */
+function nameWords(name: string) {
+  const words = name
+    .toLowerCase()
+    .replace(/[-–]?\s*\bpos\.\s*\S+/g, " ")
+    .replace(/(\d)\s*mm\b/g, "$1")
+    .replace(/(\d)x(?=\d)/g, "$1 ")
+    .split(/[^\p{L}\p{N}.]+/u)
+    .map((w) => w.replace(/^\.+|\.+$/g, ""))
+    .filter(Boolean)
+    .map((w) => (/^\d+(\.\d+)?$/.test(w) ? String(Number(w)) : (MATERIAL[w] ?? w)));
+  return new Set(words);
+}
+
+/**
+ * Whether two names describe the same part: the same kind, size, material and model. One name may say more, such as
+ * where the part goes ("Forming Ring Flange bushing"), but not a number, model or material the other lacks.
+ */
+export function sameSpec(a: string | null, b: string | null) {
+  if (!a || !b) return false;
+  const [x, y] = [nameWords(a), nameWords(b)];
+  const onlyX = [...x].filter((w) => !y.has(w));
+  const onlyY = [...y].filter((w) => !x.has(w));
+  if (onlyX.length && onlyY.length) return false;
+  return ![...onlyX, ...onlyY].some((w) => /\p{N}/u.test(w) || MATERIALS.has(w));
+}
+
 export interface Swap<P extends PricedPart = PricedPart> {
   part: P;
   cheaper: P;
@@ -66,8 +97,9 @@ export interface Swap<P extends PricedPart = PricedPart> {
 }
 
 /**
- * For each part, the cheaper part in the catalogue with the same size and the same standard or type. Exact prices are
- * preferred to typical ones: two typical prices differing says little about the real parts.
+ * For each part, the cheaper part in the catalogue with the same size, the same standard or type, and a name that
+ * describes the same part. Exact prices are preferred to typical ones, and two typical
+ * prices are never compared: that they differ says nothing about the real parts.
  */
 export function cheaperSwaps<P extends PricedPart>(parts: P[], used: Map<number, number>): Swap<P>[] {
   const norm = (s: string | null) => s?.trim().toLowerCase() || null;
@@ -80,7 +112,7 @@ export function cheaperSwaps<P extends PricedPart>(parts: P[], used: Map<number,
   for (const group of bySize.values())
     for (const part of group) {
       const best = group
-        .filter((o) => o.unit_price! < part.unit_price!)
+        .filter((o) => o.unit_price! < part.unit_price! && !(o.price_estimated && part.price_estimated) && sameSpec(part.description, o.description))
         .map((o) => ({ o, std: !!norm(part.standard) && norm(o.standard) === norm(part.standard), type: !!norm(part.category) && norm(o.category) === norm(part.category) }))
         // two different standards of one size are different parts, whatever their type
         .filter((x) => x.std || (x.type && !(norm(part.standard) && norm(x.o.standard))))
