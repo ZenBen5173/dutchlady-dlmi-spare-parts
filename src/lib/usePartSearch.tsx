@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useApp } from "@/components/AppProvider";
 import { FilterPane, type Chip, type Facet, type Hit, type Rule } from "@/components/ui/search-bar";
+import { setFilters } from "@/components/gustflow-table/filterStore";
 import { signImageUrls } from "@/lib/images";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, StockStatus } from "@/lib/types";
 import { STATUS_STYLE } from "@/lib/utils";
@@ -26,22 +28,28 @@ const hasWords = (p: Part, words: string[]) => {
 export function usePartSearch(id: string) {
   const { machines, stations, machineName, stationName } = useApp();
   const recentKey = `dlmi-${id}-recent`;
-  const [q, setQ] = useState("");
-  const [machineId, setMachineId] = useState<number | "">("");
+  // links such as "12 parts are out of stock" on the home page carry their filters in the URL (?status=, ?machine=, ?q=)
+  const params = useSearchParams();
+  const linked = useRef(params.has("q") || params.has("machine") || params.has("status")).current;
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [machineId, setMachineId] = useState<number | "">(Number(params.get("machine")) || "");
   const [stationId, setStationId] = useState<number | "">("");
-  const [status, setStatus] = useState<StockStatus | "">("");
+  const [status, setStatus] = useState<StockStatus | "">(() => {
+    const s = params.get("status") ?? "";
+    return s in STATUS_STYLE ? (s as StockStatus) : "";
+  });
   // read ?bin= (shelf QR labels) the same way on the server and in the browser, so hydration matches
-  const [bin, setBin] = useState(useSearchParams().get("bin") ?? "");
+  const [bin, setBin] = useState(params.get("bin") ?? "");
   // the full active list, loaded once; searching and filtering happen on it in the browser, so they're instant
-  const [all, setAll] = useState<Part[]>([]);
+  const [all, setAll] = useLastSeen<Part[]>("parts", []);
   const [recent, setRecent] = useState<string[]>([]);
-  const [photos, setPhotos] = useState<Map<string, string>>(new Map());
-  const [loading, setLoading] = useState(true);
+  const [photos, setPhotos] = useLastSeen<Map<string, string>>("part-photos", new Map());
+  // a list kept from the last visit is shown at once and refreshed quietly
+  const [loading, setLoading] = useState(all.length === 0);
   const reqId = useRef(0);
 
   const load = useCallback(async () => {
     const req = ++reqId.current;
-    setLoading(true);
     const page = (from: number) =>
       supabaseBrowser()
         .from("parts")
@@ -64,7 +72,7 @@ export function usePartSearch(id: string) {
     // photos are in a private bucket: sign them in one batch so the cards get plain URLs
     const urls = await signImageUrls(list.map((p) => p.image_path ?? ""));
     if (req === reqId.current) setPhotos(new Map(urls));
-  }, []);
+  }, [setAll, setPhotos]);
 
   useEffect(() => {
     load();
@@ -106,7 +114,7 @@ export function usePartSearch(id: string) {
     return () => {
       sb.removeChannel(ch);
     };
-  }, [id]);
+  }, [id, setAll]);
 
   const stationOptions = useMemo(() => stations.filter((s) => machineId === "" || s.machine_id === machineId), [stations, machineId]);
 
@@ -126,6 +134,19 @@ export function usePartSearch(id: string) {
   const filtersKey = `dlmi-${id}-filters`;
   const filtersLoaded = useRef(false);
   useEffect(() => {
+    if (linked) {
+      // these filters replace the saved ones, starting at the top of an otherwise unfiltered list. They then leave the
+      // URL, so coming back to this page restores what the person changed since instead of applying the link again.
+      filtersLoaded.current = true;
+      setFilters(`dlmi-${id}`, { rules: [], conjunction: "and" });
+      try {
+        sessionStorage.removeItem(`dlmi-scroll-${id}`);
+      } catch {
+        // storage unavailable
+      }
+      window.history.replaceState(null, "", window.location.pathname);
+      return;
+    }
     try {
       const raw = sessionStorage.getItem(filtersKey);
       if (raw) {
@@ -139,7 +160,7 @@ export function usePartSearch(id: string) {
       // unreadable: start with empty filters
     }
     filtersLoaded.current = true;
-  }, [filtersKey]);
+  }, [filtersKey, id, linked]);
   useEffect(() => {
     if (!filtersLoaded.current) return;
     try {

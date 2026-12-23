@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { ModelCore } from "@/components/model/ModelCore";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { SheenRing } from "@/components/ui/sheen-ring";
 import { evaluate, MODEL_CONFIG, predict, RISK_LABEL, type EvalResult, type ModelMovement, type Prediction, type RiskClass, type Scores } from "@/lib/stockModel";
@@ -58,7 +58,7 @@ export default function ModelPage() {
         if (data.length < 1000) break;
       }
       const lead = new Map(parts.map((p) => [p.part_id, p.lead_time_days]));
-      const res = evaluate(rows, { nParts: parts.length || 1500, leadDays: (id) => lead.get(id) ?? MODEL_CONFIG.defaultLeadDays, warmupDays: 14 });
+      const res = evaluate(rows, { nParts: parts.length || 1500, leadDays: (id) => lead.get(id) ?? MODEL_CONFIG.defaultLeadDays, warmupDays: 14, partIds: parts.map((p) => p.part_id) });
       if (!gone) setEvalRes(res);
     })();
     return () => {
@@ -98,8 +98,8 @@ export default function ModelPage() {
       </div>
 
       {/* status */}
-      <div className="card grid items-center gap-4 p-4 sm:grid-cols-[180px_1fr]">
-        <Core status={status} progress={s.progress} />
+      <div className="card grid items-center gap-4 p-4 sm:grid-cols-[200px_1fr]">
+        <ModelCore status={status} progress={s.progress} />
         <div className="min-w-0">
           <div className={cn("text-2xl font-semibold", busy ? "text-violet-600 dark:text-violet-300" : "text-foreground")}>{STATUS_TEXT[status]}</div>
           <div className="h-5 truncate text-sm text-muted-foreground">
@@ -135,7 +135,10 @@ export default function ModelPage() {
               rows={[
                 { label: "Will run out", scores: evalRes.stockout?.model ?? null },
                 { label: `Used in ${evalRes.horizonDays} days`, scores: evalRes.usage.model },
+                { label: "Random guess", scores: evalRes.usage.random, muted: true },
               ]}
+              cases={evalRes.usage.model.cases}
+              yes={evalRes.usage.model.positives}
               mae={evalRes.maeModel}
               maeRule={evalRes.maeRule}
             />
@@ -222,7 +225,19 @@ const METRIC_HELP: Record<string, string> = {
   AUC: "How well it ranks yes cases above no cases. 0.5 is guessing, 1 is perfect.",
 };
 
-function MetricsTable({ rows, mae, maeRule }: { rows: { label: string; scores: Scores | null }[]; mae: number; maeRule: number }) {
+function MetricsTable({
+  rows,
+  mae,
+  maeRule,
+  cases,
+  yes,
+}: {
+  rows: { label: string; scores: Scores | null; muted?: boolean }[];
+  mae: number;
+  maeRule: number;
+  cases: number;
+  yes: number;
+}) {
   const cols = ["Accuracy", "Precision", "Recall", "F1", "AUC"] as const;
   const val = (s: Scores, c: (typeof cols)[number]) =>
     c === "Accuracy" ? pct(s.accuracy) : c === "Precision" ? pct(s.precision) : c === "Recall" ? pct(s.recall) : c === "F1" ? pct(s.f1) : Number.isFinite(s.auc) ? s.auc.toFixed(2) : "—";
@@ -246,23 +261,29 @@ function MetricsTable({ rows, mae, maeRule }: { rows: { label: string; scores: S
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.label} className="border-t border-border">
+            <tr key={r.label} className={cn("border-t border-border", r.muted && "text-muted-foreground")}>
               <td className="py-2 pr-2 text-left whitespace-nowrap">{r.label}</td>
-              {cols.map((c) => (
-                <td key={c} className="py-2 text-center font-semibold tabular-nums">
-                  {r.scores && r.scores.positives > 0 ? val(r.scores, c) : "—"}
+              {r.scores && r.scores.positives > 0 ? (
+                cols.map((c) => (
+                  <td key={c} className={cn("py-2 text-center tabular-nums", !r.muted && "font-semibold")}>
+                    {val(r.scores!, c)}
+                  </td>
+                ))
+              ) : (
+                <td colSpan={cols.length} className="py-2 text-center text-muted-foreground">
+                  Not enough data
                 </td>
-              ))}
+              )}
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span>
-          Forecast error <b className="text-foreground tabular-nums">{mae.toFixed(2)}</b> units (old rule {maeRule.toFixed(2)})
-        </span>
-        {rows.some((r) => !r.scores || r.scores.positives === 0) && <span>— means no real cases yet</span>}
-      </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Average miss: <b className="text-foreground tabular-nums">{mae.toFixed(2)} units</b>, was {maeRule.toFixed(2)}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Tested on <b className="text-foreground tabular-nums">{cases.toLocaleString()}</b> part-weeks, {yes.toLocaleString()} used
+      </p>
     </div>
   );
 }
@@ -273,10 +294,13 @@ function PerformanceHelp() {
       <p>Tested on movements the model had not seen: it steps through the history a week at a time, predicts the next 30 days, then learns that week.</p>
       <p>
         <strong>Will run out</strong>: did the part run out within its lead time (the model says yes at Medium or High risk). <strong>Used in 30 days</strong>: was the part
-        taken at all in the next 30 days.
+        taken at all in the next 30 days, asked for every part each week. The yes/no cut-off is learned only from weeks whose outcome was already known.
       </p>
       <p>
-        <strong>Forecast error</strong>: average gap, in units per part, between the forecast and what was really taken over 30 days.
+        <strong>Random guess</strong>: a coin flip for each part. Its precision equals how often parts are really used, so the model is useful when its precision is well above it.
+      </p>
+      <p>
+        <strong>Average miss</strong>: how far the forecast of units used over the next 30 days was from what was really taken, on average per part. &quot;Was&quot; is the old rule the app used before. Lower is better.
       </p>
     </>
   );
@@ -317,65 +341,5 @@ function TopPart({ row, pred }: { row: PartRow; pred: Prediction }) {
         <div className="h-full rounded-full" style={{ width: `${pred.pOut * 100}%`, background: RISK_TINT[pred.risk] }} />
       </div>
     </Link>
-  );
-}
-
-/** The animated core. It turns slowly while idle, and spins up and pulses while learning. */
-function Core({ status, progress }: { status: ModelStatus; progress: number }) {
-  const reduce = useReducedMotion();
-  const busy = status === "learning" || status === "replaying";
-  const speed = busy ? 0.25 : 1;
-  const spin = (sec: number, rev = false): React.CSSProperties =>
-    reduce ? {} : { transformOrigin: "120px 120px", animation: `${rev ? "model-spin-rev" : "model-spin"} ${sec * speed}s linear infinite` };
-  const circ = 2 * Math.PI * 104;
-  return (
-    <div className={cn("relative mx-auto aspect-square w-full max-w-[180px]", busy ? "text-violet-500" : "text-brand-500")}>
-      <style>{`
-        @keyframes model-spin { to { transform: rotate(360deg) } }
-        @keyframes model-spin-rev { to { transform: rotate(-360deg) } }
-        @keyframes model-ping { 0% { r: 46px; opacity: .6 } 100% { r: 118px; opacity: 0 } }
-        @keyframes model-breathe { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
-      `}</style>
-      <svg viewBox="0 0 240 240" className="size-full" aria-hidden>
-        <defs>
-          <radialGradient id="model-orb">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <g style={spin(60)} opacity={0.5}>
-          {Array.from({ length: 60 }, (_, i) => (
-            <line key={i} x1="120" y1="6" x2="120" y2={i % 5 === 0 ? 16 : 11} stroke="currentColor" strokeWidth={i % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${i * 6} 120 120)`} />
-          ))}
-        </g>
-        <circle cx="120" cy="120" r="104" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="3" />
-        <circle
-          cx="120"
-          cy="120"
-          r="104"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={status === "replaying" ? `${circ * progress} ${circ}` : `${circ * 0.18} ${circ}`}
-          transform="rotate(-90 120 120)"
-          style={status === "replaying" ? undefined : spin(8)}
-        />
-        <g style={spin(24, true)}>
-          <circle cx="120" cy="120" r="86" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="40 14 6 14" />
-        </g>
-        <g style={spin(14)}>
-          <circle cx="120" cy="120" r="70" fill="none" stroke="currentColor" strokeOpacity="0.7" strokeWidth="2" strokeDasharray="70 40" />
-        </g>
-        {busy && !reduce && (
-          <>
-            <circle cx="120" cy="120" r="46" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ animation: "model-ping 1.2s ease-out infinite" }} />
-            <circle cx="120" cy="120" r="46" fill="none" stroke="currentColor" strokeWidth="1" style={{ animation: "model-ping 1.2s ease-out .6s infinite" }} />
-          </>
-        )}
-        <circle cx="120" cy="120" r="48" fill="url(#model-orb)" style={reduce ? undefined : { animation: `model-breathe ${busy ? 0.8 : 3.2}s ease-in-out infinite` }} />
-      </svg>
-      {status === "replaying" && <div className="absolute inset-0 grid place-items-center text-sm font-semibold text-foreground">{Math.round(progress * 100)}%</div>}
-    </div>
   );
 }

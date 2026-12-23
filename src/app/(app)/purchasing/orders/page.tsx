@@ -34,12 +34,13 @@ type Waiting = RestockTask & {
 
 function Orders() {
   const { can, suppliers } = useApp();
-  const highlightPart = Number(useSearchParams().get("part")) || null;
+  const params = useSearchParams();
+  const highlightPart = Number(params.get("part")) || null;
   const [done, setDone] = useState(false);
   const [orders, setOrders] = useState<OrderWithLines[] | null>(null);
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [missing, setMissing] = useState(false);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(params.get("show"));
   const [draft, setDraft] = useState<{ supplierId: number | null; lines: DraftLine[] } | null>(null);
   const canOrder = can("storekeeper", "buyer", "admin");
 

@@ -13,7 +13,7 @@ import { cn, errMsg } from "@/lib/utils";
 
 const BLANK: Partial<Supplier> = { name: "", contact_name: "", phone: "", email: "", lead_time_days: 14, notes: "" };
 
-type Row = Record<string, unknown> & { id: string; name: string; supplier: Supplier; photos: string[] };
+type Row = Record<string, unknown> & { id: string; name: string; parts: number | null; supplier: Supplier; photos: string[] };
 
 const fixed = { filterable: false, sortable: true } as const;
 const COLUMNS: ColumnDef[] = [
@@ -96,7 +96,9 @@ export default function SuppliersPage() {
         phone: s.phone ?? "",
         email: s.email ?? "",
         notes: s.notes ?? "",
-      })),
+      }))
+      // most parts first; the table keeps this order until someone picks a sort
+      .sort((a, b) => (b.parts ?? -1) - (a.parts ?? -1) || a.name.localeCompare(b.name)),
     [suppliers, supplied],
   );
   const [busy, setBusy] = useState(false);

@@ -8,7 +8,7 @@ import { useApp } from "./AppProvider";
 
 export type MovementRow = Movement & { parts?: { code: string; description: string | null } | null };
 
-const TYPE_LABEL: Record<Movement["type"], string> = {
+export const TYPE_LABEL: Record<Movement["type"], string> = {
   take: "Taken",
   return: "Returned",
   receive: "Received",

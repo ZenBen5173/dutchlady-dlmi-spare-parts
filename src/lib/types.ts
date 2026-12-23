@@ -11,6 +11,8 @@ export interface Profile {
   active: boolean;
   /** Contact email for password resets and notices (not the sign-in name). Added in migration 0013. */
   email: string | null;
+  /** What the home page calls them. Added in migration 0016, so it can be missing. */
+  nickname?: string | null;
   created_at: string;
 }
 
@@ -33,6 +35,8 @@ export interface Supplier {
   phone: string | null;
   email: string | null;
   lead_time_days: number;
+  /** Shipping of one delivery in RM. 0 means nobody has filled it in. */
+  shipping_cost?: number;
   notes: string | null;
   /** Missing until migration 0019 has been run. */
   logo_path?: string | null;
@@ -65,6 +69,8 @@ export interface Part {
   reorder_point: number | null;
   lead_time_days: number | null;
   unit_price: number | null;
+  /** True when `unit_price` is a guess rather than a price from a seller. */
+  price_estimated?: boolean;
   warranty_months: number | null;
   shelf_life_months: number | null;
   stock_status: StockStatus;

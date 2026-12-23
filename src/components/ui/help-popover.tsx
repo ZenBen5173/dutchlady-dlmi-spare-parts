@@ -11,11 +11,14 @@ export function HelpPopover({
   label,
   children,
   iconClassName = "size-4",
+  mark,
 }: {
   label: string;
   children: ReactNode;
   /** Size/colour of the question-mark icon; defaults to size-4. */
   iconClassName?: string;
+  /** Shown in place of the question mark, such as a small chip. */
+  mark?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -26,9 +29,9 @@ export function HelpPopover({
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
         onClick={() => setOpen((v) => !v)}
-        className="text-slate-400 transition-colors hover:text-slate-600"
+        className="inline-flex text-slate-400 transition-colors hover:text-slate-600"
       >
-        <CircleHelp className={iconClassName} />
+        {mark ?? <CircleHelp className={iconClassName} />}
       </PopoverTrigger>
       <PopoverContent
         align="start"

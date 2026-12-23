@@ -22,11 +22,17 @@ function ctor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+const NO_SERVICE = "Speech to text does not work in this browser. Open this page in Chrome or Edge to speak.";
+// Opera has the same names in it, but may have no speech service behind them: it then listens and never gives any words
+const isOpera = () => /\bOPR\//.test(navigator.userAgent);
+// Android Chrome repeats earlier words when it listens past a pause, so there it always stops at the first one
+const canKeepListening = () => !/Android/i.test(navigator.userAgent);
+
 /**
- * Tap to talk: `start` listens until the person stops speaking, shows the words as they come in through `onWords`,
+ * Tap to talk: `start` listens until the person stops speaking (or, with `keepListening`, until `stop`), shows the words as they come in through `onWords`,
  * then hands the full sentence to `onDone`.
  */
-export function useSpeech({ onWords, onDone }: { onWords: (text: string) => void; onDone: (text: string) => void }) {
+export function useSpeech({ onWords, onDone, keepListening = false }: { onWords: (text: string) => void; onDone: (text: string) => void; keepListening?: boolean }) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,25 +49,31 @@ export function useSpeech({ onWords, onDone }: { onWords: (text: string) => void
     const r = new C();
     // Malaysian English, which also copes with the Malay words technicians mix in
     r.lang = "en-MY";
-    r.continuous = false;
+    r.continuous = keepListening && canKeepListening();
     r.interimResults = true;
     let text = "";
+    let quiet: ReturnType<typeof setTimeout> | undefined;
     r.onresult = (e) => {
+      clearTimeout(quiet);
       text = Array.from(e.results)
         .map((res) => res[0].transcript)
         .join(" ")
+        .replace(/\s+/g, " ")
         .trim();
       cb.current.onWords(text);
     };
     r.onerror = (e) =>
       setError(
-        e.error === "not-allowed" || e.error === "service-not-allowed"
+        e.error === "not-allowed"
           ? "Microphone is blocked. Allow it in the browser's address bar."
           : e.error === "no-speech"
             ? "I did not hear anything. Tap the mic and try again."
-            : null,
+            : e.error === "service-not-allowed" || e.error === "network"
+              ? NO_SERVICE
+              : null,
       );
     r.onend = () => {
+      clearTimeout(quiet);
       rec.current = null;
       setListening(false);
       if (text) cb.current.onDone(text);
@@ -71,11 +83,16 @@ export function useSpeech({ onWords, onDone }: { onWords: (text: string) => void
     setListening(true);
     try {
       r.start();
+      if (isOpera())
+        quiet = setTimeout(() => {
+          setError(NO_SERVICE);
+          r.abort();
+        }, 10_000);
     } catch {
       rec.current = null;
       setListening(false);
     }
-  }, []);
+  }, [keepListening]);
 
   const stop = useCallback(() => rec.current?.stop(), []);
 
