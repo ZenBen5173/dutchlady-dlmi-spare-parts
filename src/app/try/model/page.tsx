@@ -18,6 +18,7 @@ const CORES = [
 export default function TryModelCores() {
   const [status, setStatus] = useState<ModelStatus>("idle");
   const [progress, setProgress] = useState(0);
+  const [pulseKey, setPulseKey] = useState(0);
   const [freezeAt, setFreezeAt] = useState<number | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -37,8 +38,8 @@ export default function TryModelCores() {
   };
   const learnOne = () => {
     clear();
-    setStatus("idle");
-    requestAnimationFrame(() => setStatus("learning"));
+    setStatus("learning");
+    setPulseKey((k) => k + 1);
     timer.current = setTimeout(() => setStatus("idle"), 2400);
   };
   const retrain = () => {
@@ -79,7 +80,7 @@ export default function TryModelCores() {
           {CORES.map((c) => (
             <section key={c.key} className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#0a0f1c] to-[#04060b] p-3">
               <div className="aspect-square w-full">
-                <GLStage program={c.program} status={status} progress={progress} freezeAt={freezeAt} />
+                <GLStage program={c.program} status={status} progress={progress} pulseKey={pulseKey} freezeAt={freezeAt} />
               </div>
               <div className="px-1 pt-2 text-sm font-medium text-slate-300">{c.name}</div>
             </section>

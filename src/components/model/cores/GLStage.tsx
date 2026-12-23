@@ -32,6 +32,7 @@ export function GLStage({
   progress,
   className,
   freezeAt,
+  pulseKey = 0,
 }: {
   program: GLProgram;
   status: ModelStatus;
@@ -39,18 +40,20 @@ export function GLStage({
   className?: string;
   /** For testing: draw one frame at this time and stop. */
   freezeAt?: number;
+  /** Change this number to fire a "learned a movement" pulse, even if the status is already learning. */
+  pulseKey?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const live = useRef({ status, progress });
+  const live = useRef({ status, progress, pulseKey });
   useEffect(() => {
-    live.current = { status, progress };
-  }, [status, progress]);
+    live.current = { status, progress, pulseKey };
+  }, [status, progress, pulseKey]);
 
   useEffect(() => {
+    // a fresh canvas each time: a canvas whose context was lost on clean-up can never draw again
+    // (React runs effects twice in development, and the program can change)
     const host = ref.current;
     if (!host) return;
-    // A new canvas each time: the clean-up below gives up the graphics context, and a canvas can never get a second one.
-    // React runs this effect twice in development, so a reused canvas would stay blank.
     const canvas = document.createElement("canvas");
     canvas.className = "block size-full";
     host.appendChild(canvas);
@@ -117,6 +120,7 @@ export function GLStage({
     let energy = busyOf(live.current.status) ? 1 : 0;
     let pulse = 0;
     let prev = live.current.status;
+    let prevKey = live.current.pulseKey;
     let t = 0;
     let last = performance.now();
     let raf = 0;
@@ -138,8 +142,9 @@ export function GLStage({
     document.addEventListener("pointerleave", onLeave);
 
     const frame = (dt: number) => {
-      const { status: st, progress: pr } = live.current;
-      if (st === "learning" && prev !== "learning") pulse = 1;
+      const { status: st, progress: pr, pulseKey: pk } = live.current;
+      if ((st === "learning" && prev !== "learning") || pk !== prevKey) pulse = 1;
+      prevKey = pk;
       prev = st;
       energy += ((busyOf(st) ? 1 : 0) - energy) * Math.min(1, dt * 2.5);
       pulse = Math.max(0, pulse - dt * 0.8);
