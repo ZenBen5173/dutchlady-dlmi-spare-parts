@@ -1,7 +1,8 @@
 // Evaluates the self-learning stock-out model (src/lib/stockModel.ts) with prequential, test-then-train scoring.
 //
 //   node scripts/model-eval.mjs                      simulated one-year store (same patterns as the demo data)
-//   node scripts/model-eval.mjs movements.json       your own export: [{id, part_id, type, qty, balance_after, reason, created_at}]
+//   node scripts/model-eval.mjs movements.json [parts.json]   your own export: [{id, part_id, type, qty, balance_after, reason, created_at}],
+//                                                    and optionally every part id ([1, 2, ...]) so parts never used are asked too
 //
 // Needs Node 22.18 or newer (it loads the TypeScript model file directly).
 import { readFileSync } from "node:fs";
@@ -100,6 +101,95 @@ export function simulate(seed = 7, nParts = 1446) {
   return { rows, lead };
 }
 
+/**
+ * Baseline: a small decision tree (depth 2, Gini splits), retrained at each weekly check on the weeks whose 30 days
+ * had already ended, on four facts per part: takes so far, days since the last take, days since first seen, and
+ * shelf balance. Its yes/no cut-off is chosen the same way as the model's. Scored on the same cases as the model.
+ */
+function decisionTree(rows, { horizonDays = 30, stepDays = 7, warmupDays = 28, partIds = [] } = {}) {
+  const DAY = 86400000, H = horizonDays;
+  const s = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+  const ts = s.map((r) => Date.parse(r.created_at));
+  const hist = new Map();
+  const cases = [];
+  let i = 0;
+  for (let c = ts[0] + warmupDays * DAY; s.length && c <= ts.at(-1) - H * DAY; c += stepDays * DAY) {
+    while (i < s.length && ts[i] < c) {
+      const r = s[i];
+      const h = hist.get(r.part_id) ?? { first: ts[i], takes: 0, last: null, bal: 0 };
+      if (r.type === "take") (h.takes++, (h.last = ts[i]));
+      if (r.balance_after != null) h.bal = Number(r.balance_after);
+      hist.set(r.part_id, h);
+      i++;
+    }
+    const used = new Set();
+    for (let j = i; j < s.length && ts[j] <= c + H * DAY; j++) if (s[j].type === "take") used.add(s[j].part_id);
+    for (const pid of new Set([...partIds, ...hist.keys()])) {
+      const h = hist.get(pid);
+      const f = h ? [h.takes, h.last ? (c - h.last) / DAY : 9999, (c - h.first) / DAY, h.bal] : [0, 9999, 0, 0];
+      cases.push({ c, f, y: used.has(pid) });
+    }
+  }
+  const gini = (a, pos) => (a ? 2 * pos * (1 - pos / a) : 0);
+  const grow = (rs, depth) => {
+    const pos = rs.filter((r) => r.y).length;
+    const leaf = { p: (pos + 0.5) / (rs.length + 1) };
+    if (!depth || !pos || pos === rs.length) return leaf;
+    let best = null;
+    for (let j = 0; j < 4; j++) {
+      const sorted = [...rs].sort((a, b) => a.f[j] - b.f[j]);
+      let lp = 0;
+      for (let k = 0; k < sorted.length - 1; k++) {
+        if (sorted[k].y) lp++;
+        if (sorted[k].f[j] === sorted[k + 1].f[j] || k + 1 < 5 || sorted.length - k - 1 < 5) continue;
+        const g = gini(k + 1, lp) + gini(sorted.length - k - 1, pos - lp);
+        if (!best || g < best.g) best = { g, j, t: (sorted[k].f[j] + sorted[k + 1].f[j]) / 2 };
+      }
+    }
+    if (!best) return leaf;
+    return { ...best, l: grow(rs.filter((r) => r.f[best.j] <= best.t), depth - 1), r: grow(rs.filter((r) => r.f[best.j] > best.t), depth - 1) };
+  };
+  const prob = (n, f) => (n.l ? prob(f[n.j] <= n.t ? n.l : n.r, f) : n.p);
+  const out = [];
+  for (const c of [...new Set(cases.map((x) => x.c))]) {
+    const past = cases.filter((x) => x.c + H * DAY <= c);
+    const tree = past.some((x) => x.y) ? grow(past, 2) : null;
+    let cut = null;
+    if (tree) {
+      // best-F1 cut-off on the past, as for the model
+      const sc = past.map((x) => ({ s: prob(tree, x.f), y: x.y })).sort((a, b) => b.s - a.s);
+      const pos = sc.filter((x) => x.y).length;
+      let tp = 0, fp = 0, bf = -1;
+      sc.forEach((x, k) => {
+        x.y ? tp++ : fp++;
+        if (k + 1 < sc.length && sc[k + 1].s === x.s) return;
+        const f1 = (2 * tp) / (tp + fp + pos);
+        if (f1 > bf) (bf = f1), (cut = x.s);
+      });
+    }
+    for (const x of cases.filter((x) => x.c === c)) {
+      const sc = tree ? prob(tree, x.f) : 0;
+      out.push({ s: sc, pred: cut != null && sc >= cut, y: x.y });
+    }
+  }
+  let tp = 0, fp = 0, tn = 0, fn = 0;
+  for (const r of out) r.pred ? (r.y ? tp++ : fp++) : r.y ? fn++ : tn++;
+  const precision = tp / (tp + fp), recall = tp / (tp + fn);
+  return { accuracy: (tp + tn) / out.length, precision, recall, f1: (2 * precision * recall) / (precision + recall), auc: aucOf(out) };
+}
+
+function aucOf(rows) {
+  const s = [...rows].sort((a, b) => a.s - b.s);
+  let pos = 0, neg = 0, sum = 0;
+  for (let i = 0; i < s.length; ) {
+    let j = i;
+    while (j < s.length && s[j].s === s[i].s) j++;
+    for (let k = i; k < j; k++) s[k].y ? ((sum += (i + j + 1) / 2), pos++) : neg++;
+    i = j;
+  }
+  return (sum - (pos * (pos + 1)) / 2) / (pos * neg);
+}
+
 const pct = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : "n/a");
 const fix = (x) => x.toFixed(3);
 
@@ -116,6 +206,8 @@ function report(name, rows, opts) {
   console.log(`"will it be used in ${e.horizonDays} days?" (${e.usage.model.positives} yes of ${e.usage.model.cases})`);
   console.log(row("model", e.usage.model));
   console.log(row("old rule", e.usage.rule));
+  console.log(row("tree", decisionTree(rows, opts)));
+  console.log(row("random", e.usage.random));
   if (e.stockout) {
     console.log(`"will it run out within its lead time?" (${e.stockout.model.positives} yes of ${e.stockout.model.cases}; model says yes at Medium or High)`);
     console.log(row("model", e.stockout.model));
@@ -130,7 +222,8 @@ if (!isMain) {
   // imported for its simulate() only
 } else if (file) {
   const rows = JSON.parse(readFileSync(file, "utf8"));
-  report(file, rows, { warmupDays: 14, stepDays: 7 });
+  const partIds = process.argv[3] ? JSON.parse(readFileSync(process.argv[3], "utf8")) : undefined;
+  report(file, rows, { warmupDays: 14, stepDays: 7, nParts: partIds?.length, partIds });
 } else {
   // seed 7 was used to choose the settings in MODEL_CONFIG; seed 11 is a fresh year the settings never saw
   const tune = simulate(7);

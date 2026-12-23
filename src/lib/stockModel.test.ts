@@ -57,6 +57,8 @@ describe("stock model", () => {
     const e = evaluate(rows, { nParts: 10 });
     expect(e.forecasts).toBeGreaterThan(10);
     expect(e.rmseModel).toBeLessThan(e.rmseNaive);
-    expect(e.usage.model.accuracy).toBeGreaterThan(0.8);
+    // it says no until the first 30 days have played out, since the yes/no cut-off is learned from known outcomes only
+    expect(e.usage.model.accuracy).toBeGreaterThan(0.7);
+    expect(e.usage.model.recall).toBeGreaterThan(0.7);
   });
 });
