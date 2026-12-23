@@ -483,11 +483,29 @@ export function evaluate(
     }
   }
   // the yes/no cut-off at each check: best F1 on checks whose outcome was already known, so it never sees the future
+  // Kept fast for long histories: every score gets a rank once, then each check only adds the newly known
+  // outcomes to per-rank counts and makes one pass over the ranks (no re-sorting of earlier weeks).
   let cutoff: number | null = null;
-  const checks = [...new Set(useM.map((r) => r.c))].sort((a, b) => a - b);
-  for (const c of checks) {
-    cutoff = bestCutoff(useM.filter((r) => r.c + H * DAY <= c));
-    for (const r of useM) if (r.c === c) r.pred = cutoff != null && r.score >= cutoff;
+  const values = [...new Set(useM.map((r) => r.score))].sort((a, b) => b - a); // highest first
+  const rankOf = new Map(values.map((v, i) => [v, i]));
+  const yesAt = new Float64Array(values.length);
+  const noAt = new Float64Array(values.length);
+  let known = 0, knownYes = 0, from = 0;
+  // useM was filled check by check, so each check's cases are one run and the checks are in time order
+  while (from < useM.length) {
+    const c = useM[from].c;
+    let to = from;
+    while (to < useM.length && useM[to].c === c) to++;
+    while (known < from && useM[known].c + H * DAY <= c) {
+      const r = useM[known++];
+      if (r.y) {
+        yesAt[rankOf.get(r.score)!] += 1;
+        knownYes++;
+      } else noAt[rankOf.get(r.score)!] += 1;
+    }
+    cutoff = bestCutoffFromCounts(values, yesAt, noAt, knownYes);
+    for (let j = from; j < to; j++) useM[j].pred = cutoff != null && useM[j].score >= cutoff;
+    from = to;
   }
   const d = Math.max(1, n);
   return {
@@ -506,20 +524,21 @@ export function evaluate(
   };
 }
 
-/** The score cut-off with the best F1 on cases whose outcome is known, or null if none of them was a yes. */
-function bestCutoff(rows: { score: number; y: boolean }[]) {
-  const pos = rows.filter((r) => r.y).length;
+/**
+ * The score cut-off with the best F1 on cases whose outcome is known, or null if none of them was a yes.
+ * values: distinct scores, highest first; yesAt/noAt: known yes and no cases at each of those scores.
+ */
+function bestCutoffFromCounts(values: number[], yesAt: Float64Array, noAt: Float64Array, pos: number) {
   if (!pos) return null;
-  const sorted = [...rows].sort((a, b) => b.score - a.score);
   let tp = 0, fp = 0, best = -1, cut: number | null = null;
-  for (let i = 0; i < sorted.length; i++) {
-    if (sorted[i].y) tp++;
-    else fp++;
-    if (i + 1 < sorted.length && sorted[i + 1].score === sorted[i].score) continue;
+  for (let i = 0; i < values.length; i++) {
+    if (!yesAt[i] && !noAt[i]) continue;
+    tp += yesAt[i];
+    fp += noAt[i];
     const f1 = (2 * tp) / (tp + fp + pos);
     if (f1 > best) {
       best = f1;
-      cut = sorted[i].score;
+      cut = values[i];
     }
   }
   return cut;
