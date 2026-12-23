@@ -1,8 +1,9 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Loader2, Mic, ShoppingCart, Sparkle, Square, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Loader2, Mic, ShoppingCart, Square, X } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { NewOrderModal, type DraftLine } from "@/components/orders/NewOrderModal";
 import { PartImage, StatusChip } from "@/components/ui";
@@ -18,7 +19,6 @@ import { cn, errMsg } from "@/lib/utils";
 type Hit = Pick<Part, "id" | "code" | "description" | "qty_on_hand" | "qty_unknown" | "stock_status" | "unit" | "bin" | "image_path" | "machine_id" | "supplier_id" | "restock_qty">;
 type Answer = { text: string; hits: Hit[]; query?: string; /** picking a part for an order of this many */ orderQty?: number | null; bad?: boolean };
 
-const EXAMPLES = ["What is out of stock?", "How many bearing left?", "Took 2 o-ring for A3S", "Order 5 bearing", "Show late deliveries"];
 /** The pages only some roles can open (the same rules as the menu). */
 const ROLES: Record<string, Parameters<ReturnType<typeof useApp>["can"]>> = {
   "/count": ["storekeeper", "admin"],
@@ -27,6 +27,29 @@ const ROLES: Record<string, Parameters<ReturnType<typeof useApp>["can"]>> = {
   "/admin/users": ["admin"],
   "/admin/settings": ["admin"],
 };
+
+// only Home needs the shader, and the box is usable before it arrives
+const MetalRim = dynamic(() => import("@/components/ui/metal-rim"), { ssr: false });
+
+/** False with reduced motion or without WebGL 2, where the box keeps its plain rim. */
+function useRim() {
+  const [rim, setRim] = useState(false);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const gl = document.createElement("canvas").getContext("webgl2");
+    setRim(!!gl);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  }, []);
+  return rim;
+}
+
+const VoiceBars = () => (
+  <span className="flex h-4 items-center gap-0.5" aria-hidden>
+    {[0, 1, 2, 3, 4].map((i) => (
+      <span key={i} className="h-full w-[3px] animate-[voice-bar_900ms_ease-in-out_infinite] rounded-full bg-current" style={{ animationDelay: `${(i * 170) % 500}ms` }} />
+    ))}
+  </span>
+);
 
 /** What Enter will do with the words typed so far. */
 function preview(c: Command | null) {
@@ -68,7 +91,8 @@ export function CommandBar() {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [draft, setDraft] = useState<DraftLine[] | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const rim = useRim();
   const canOrder = can("storekeeper", "buyer", "admin");
   const next = preview(parseCommand(text, machines, stations));
 
@@ -93,7 +117,6 @@ export function CommandBar() {
       return sendToQuickLog(c.text);
     }
     if (c.kind === "go" || c.kind === "list") {
-      if (c.href.startsWith("#")) return document.querySelector(c.href)?.scrollIntoView({ behavior: "smooth", block: "start" });
       const roles = ROLES[c.href];
       if (roles && !can(...roles)) return setAnswer({ text: `Your account can't open ${c.label}.`, hits: [], bad: true });
       return router.push(c.href);
@@ -140,13 +163,18 @@ export function CommandBar() {
     }
   }
 
+  // the words said go in after anything already typed, and wait there to be read or corrected before Enter
+  const typed = useRef("");
   const speech = useSpeech({
-    onWords: setText,
-    onDone: (t) => {
-      setText(t);
-      run(t);
-    },
+    keepListening: true,
+    onWords: (t) => setText([typed.current, t].filter(Boolean).join(" ")),
+    onDone: () => input.current?.focus(),
   });
+  function listen() {
+    typed.current = text.trim();
+    setAnswer(null);
+    speech.start();
+  }
 
   return (
     <section aria-label="Command bar">
@@ -155,65 +183,101 @@ export function CommandBar() {
           e.preventDefault();
           run();
         }}
+        onClick={(e) => {
+          if (e.target instanceof HTMLElement && !e.target.closest("button, a")) input.current?.focus();
+        }}
         className={cn(
-          "flex items-center gap-2 rounded-2xl border border-input bg-card py-2 pr-2 pl-4 shadow-[var(--shadow-card-lg)] transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/20",
-          speech.listening && "border-red-300 ring-4 ring-red-200/50",
+          "relative overflow-hidden rounded-3xl bg-brand-200 p-1 shadow-[0_12px_48px_-12px_color-mix(in_oklab,var(--primary)_45%,transparent)] transition-shadow duration-300",
+          "focus-within:shadow-[0_16px_64px_-10px_color-mix(in_oklab,var(--primary)_65%,transparent)]",
         )}
       >
-        <Sparkle className="size-5 shrink-0 text-brand-600" aria-hidden />
-        <input
-          ref={input}
-          value={text}
-          readOnly={speech.listening}
-          onChange={(e) => {
-            setText(e.target.value);
-            setAnswer(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            setText("");
-            setAnswer(null);
-          }}
-          aria-label="Tell the system what you need"
-          placeholder={speech.listening ? "Listening…" : "Type what you need"}
-          autoComplete="off"
-          enterKeyHint="go"
-          className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-        />
-        <HelpPopover label="What can I type here?">
-          <p>
-            <strong>Log</strong>: took 2 o-ring for A3S, or returned 1 sensor. You confirm it in Quick log.
-          </p>
-          <p>
-            <strong>Order</strong>: order 5 bearing. It fills in the quotation form for you to check.
-          </p>
-          <p>
-            <strong>Find</strong>: a part name or code, or how many are left.
-          </p>
-          <p>
-            <strong>Open</strong>: any page, or a list such as low stock for A3S.
-          </p>
-          <p className="text-muted-foreground">It follows fixed rules and is not a chat AI, so short and direct works best.</p>
-        </HelpPopover>
-        {speech.supported && (
-          <button
-            type="button"
-            onClick={speech.listening ? speech.stop : speech.start}
-            disabled={busy}
-            aria-label={speech.listening ? "Stop listening" : "Speak"}
-            className={cn("grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", speech.listening && "text-red-600")}
-          >
-            {speech.listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
-          </button>
-        )}
-        <button className="btn-primary size-10 shrink-0 rounded-xl p-0" disabled={!next || busy || speech.listening} aria-label={next ?? "Go"}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5" />}
-        </button>
+        {rim && <MetalRim speed={speech.listening ? 1.2 : 0.4} />}
+        <div className="relative rounded-[1.25rem] bg-card p-3">
+          <textarea
+            ref={input}
+            value={text}
+            rows={2}
+            readOnly={speech.listening}
+            onChange={(e) => {
+              setText(e.target.value);
+              setAnswer(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (speech.listening) speech.stop();
+                else run();
+              }
+              if (e.key !== "Escape") return;
+              if (speech.listening) return speech.stop();
+              setText("");
+              setAnswer(null);
+            }}
+            aria-label="Tell the system what you need"
+            placeholder={speech.listening ? "Say what you need" : "Type or say what you need"}
+            autoComplete="off"
+            enterKeyHint="go"
+            className="block field-sizing-content max-h-60 min-h-20 w-full resize-none bg-transparent px-2.5 pt-2 text-base leading-7 outline-none placeholder:text-muted-foreground md:min-h-24 md:text-lg"
+          />
+          <div className="flex h-11 items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2 pl-1 text-sm text-muted-foreground">
+              {speech.listening ? (
+                <p role="status" className="flex items-center gap-2.5 pl-1.5 font-medium text-red-600">
+                  <VoiceBars /> Listening
+                </p>
+              ) : next ? (
+                <p className="flex min-w-0 items-center gap-2 pl-1.5">
+                  <kbd className="rounded-md border border-border bg-card px-1.5 py-0.5 font-sans text-xs">Enter</kbd> <span className="truncate">{next}</span>
+                </p>
+              ) : (
+                <HelpPopover label="What can I type here?">
+                  <p>
+                    <strong>Log</strong>: took 2 o-ring for A3S, or returned 1 sensor. You confirm it in Quick log.
+                  </p>
+                  <p>
+                    <strong>Order</strong>: order 5 bearing. It fills in the quotation form for you to check.
+                  </p>
+                  <p>
+                    <strong>Find</strong>: a part name or code, or how many are left.
+                  </p>
+                  <p>
+                    <strong>Open</strong>: any page, or a list such as low stock for A3S.
+                  </p>
+                  <p>
+                    <strong>Speak</strong>: tap the mic and your words appear in the box. Correct them if needed, then press Enter.
+                  </p>
+                  <p className="text-muted-foreground">It follows fixed rules and is not a chat AI, so short and direct works best.</p>
+                </HelpPopover>
+              )}
+            </div>
+            {speech.supported && (
+              <button
+                type="button"
+                onClick={speech.listening ? speech.stop : listen}
+                disabled={busy}
+                aria-label={speech.listening ? "Stop listening" : "Speak"}
+                className={cn(
+                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  speech.listening && "bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700",
+                )}
+              >
+                {speech.listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
+              </button>
+            )}
+            <button className="btn-primary size-11 shrink-0 rounded-full p-0" disabled={!next || busy || speech.listening} aria-label={next ?? "Go"}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5" />}
+            </button>
+          </div>
+        </div>
       </form>
 
-      {speech.error && <p className="mt-2 px-1 text-sm text-red-600">{speech.error}</p>}
+      {speech.error && !answer && (
+        <p role="alert" className="mt-3 text-center text-sm text-red-600">
+          {speech.error}
+        </p>
+      )}
 
-      {answer ? (
+      {answer && (
         <div role="status" className="card mt-3 overflow-hidden">
           <div className="flex items-start gap-3 px-4 py-3">
             <p className={cn("flex-1 text-sm font-medium", answer.bad && "text-amber-800")}>{answer.text}</p>
@@ -247,26 +311,6 @@ export function CommandBar() {
               Search the parts list <ArrowRight className="size-4" />
             </Link>
           )}
-        </div>
-      ) : next ? (
-        <p className="mt-2.5 flex h-8 items-center gap-2 px-1 text-sm text-muted-foreground">
-          <kbd className="rounded-md border border-border bg-card px-1.5 py-0.5 font-sans text-xs">Enter</kbd> <span className="truncate">{next}</span>
-        </p>
-      ) : (
-        <div className="-mx-4 mt-2.5 flex gap-1.5 overflow-x-auto px-4 no-native-scrollbar md:mx-0 md:flex-wrap md:px-0">
-          {EXAMPLES.map((x) => (
-            <button
-              key={x}
-              type="button"
-              onClick={() => {
-                setText(x);
-                input.current?.focus();
-              }}
-              className="h-8 shrink-0 rounded-full px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              {x}
-            </button>
-          ))}
         </div>
       )}
 

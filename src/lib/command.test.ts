@@ -30,7 +30,7 @@ describe("parseCommand", () => {
     expect(go("what should I order?")).toBe("/planning");
     expect(go("who took the bearing")).toBe("/history");
     expect(go("show my unfinished logs")).toBe("/history?tab=mine");
-    expect(go("what will run out next")).toBe("#run-out");
+    expect(go("what will run out next")).toBe("/reports#run-out");
     expect(go("show savings")).toBe("/reports?tab=savings");
     expect(go("show the most used parts")).toBe("/reports");
     expect(go("take me to history")).toBe("/history");
