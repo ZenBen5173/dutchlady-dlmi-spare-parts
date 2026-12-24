@@ -1,12 +1,13 @@
 import { ACTIONS } from "./actions";
 import { derive, fillGaps, nextId } from "./fill";
+import { keep, kept, onKeptElsewhere } from "./keep";
 import { matches, matching, QueryError, select, type Row } from "./query";
 import { VIEWS, type Tables } from "./views";
 
 /**
- * Demo mode's stand-in for the database. It reads the real tables once, fills the gaps with sample data (fill.ts) and
- * from then on answers every query and every change from that copy in this tab. Nothing is ever sent back: a request it
- * doesn't know fails instead of reaching the real database.
+ * The demo's stand-in for the database. It reads the real tables once, fills the gaps with sample data (fill.ts) and
+ * from then on answers every query and every change from that copy, which stays in this browser (keep.ts). Nothing is
+ * ever sent back: a request it doesn't know fails instead of reaching the real database.
  */
 
 const TABLES = [
@@ -18,7 +19,7 @@ const TABLES = [
 const ORDER: Record<string, string> = { kit_parts: "kit_id,part_id", service_plan_parts: "plan_id,part_id", warranty_claims: "movement_id", app_settings: "key" };
 /** Real accounts and settings can't be tried out: a change that looks saved but isn't would be worse than a clear no. */
 const REAL_ONLY = new Set(["profiles", "app_settings"]);
-export const REAL_ONLY_MSG = "Demo mode is on. Turn it off at the top right to change this.";
+export const REAL_ONLY_MSG = "This is a demo, so accounts, settings and photos can't be changed.";
 
 const DEFAULTS: Record<string, Row> = {
   suppliers: { contact_name: null, phone: null, email: null, lead_time_days: 14, notes: null, shipping_cost: 0, is_oem: false, is_demo: true, logo_path: null },
@@ -76,7 +77,16 @@ export interface Backend {
 }
 type Fetch = typeof fetch;
 
-async function load(real: Fetch, base: string, auth: Headers): Promise<Backend> {
+/** Who is signed in, from the token that goes with every request. */
+function userOf(headers: Headers) {
+  const token = headers.get("authorization")?.split(".")[1];
+  if (!token) throw new QueryError("Not signed in", "DEMO", 401);
+  return JSON.parse(atob(token.replace(/-/g, "+").replace(/_/g, "/"))).sub as string;
+}
+
+async function load(real: Fetch, base: string, auth: Headers, id: string): Promise<Backend> {
+  const before = await kept(id);
+  if (before) return { t: before, me: before.profiles.find((p) => p.id === id)! };
   const headers = { apikey: auth.get("apikey") ?? "", authorization: auth.get("authorization") ?? "" };
   const read = async (table: string) => {
     const rows: Row[] = [];
@@ -84,15 +94,13 @@ async function load(real: Fetch, base: string, auth: Headers): Promise<Backend> 
       const res = await real(`${base}${table}?select=*&order=${ORDER[table] ?? "id"}&limit=1000&offset=${rows.length}`, { headers });
       // a table the database doesn't have yet is simply empty, and gets sample rows
       if (res.status === 404) return [];
-      if (!res.ok) throw new QueryError(`Could not load ${table} for demo mode`, "DEMO", 503);
+      if (!res.ok) throw new QueryError(`Could not load ${table}`, "DEMO", 503);
       const page = (await res.json()) as Row[];
       rows.push(...page);
       if (page.length < 1000) return rows;
     }
   };
   const t: Tables = Object.fromEntries(await Promise.all(TABLES.map(async (name) => [name, await read(name)] as const)));
-  const token = headers.authorization.split(".")[1] ?? "";
-  const id = JSON.parse(atob(token.replace(/-/g, "+").replace(/_/g, "/"))).sub as string;
   const me = t.profiles.find((p) => p.id === id);
   if (!me) throw new QueryError("Not signed in", "DEMO", 401);
   fillGaps(t, me);
@@ -140,7 +148,7 @@ function syncCodes({ t }: Backend) {
 
 function write(b: Backend, method: string, table: string, body: Row | Row[], params: URLSearchParams, prefer: string): Row[] {
   if (REAL_ONLY.has(table)) throw new QueryError(REAL_ONLY_MSG);
-  if (!b.t[table]) throw new QueryError(`Demo mode can't change ${table}`);
+  if (!b.t[table]) throw new QueryError(`The demo can't change ${table}`);
   let rows: Row[];
   if (method === "POST") rows = insert(b, table, body, params, prefer);
   else {
@@ -161,6 +169,7 @@ function write(b: Backend, method: string, table: string, body: Row | Row[], par
   }
   if (table === "part_codes") syncCodes(b);
   views.clear();
+  keep(b.me.id, b.t);
   return rows;
 }
 
@@ -185,9 +194,10 @@ export async function answer(b: Backend, method: string, path: string, params: U
       }
       if (name.startsWith("admin_")) throw new QueryError(REAL_ONLY_MSG);
       const act = ACTIONS[name];
-      if (!act) throw new QueryError(`Demo mode can't do this yet (${name})`);
+      if (!act) throw new QueryError(`The demo can't do this yet (${name})`);
       const result = act({ ...b, changed }, (body ?? {}) as Row);
       views.clear();
+      keep(b.me.id, b.t);
       return result === null && name !== "part_count_lock" ? json(undefined, 204) : json(result);
     }
 
@@ -217,12 +227,22 @@ export async function answer(b: Backend, method: string, path: string, params: U
 }
 
 let backend: Promise<Backend> | null = null;
+let owner: string | null = null;
+const reload = () => {
+  backend = null;
+  views.clear();
+};
+// the next request picks up what the other tab saved
+onKeptElsewhere(reload);
 
 export async function demoFetch(real: Fetch, url: URL, init: RequestInit): Promise<Response> {
   const base = `${url.origin}/rest/v1/`;
   const headers = new Headers(init.headers);
   try {
-    backend ??= load(real, base, headers);
+    const user = userOf(headers);
+    if (user !== owner) reload();
+    owner = user;
+    backend ??= load(real, base, headers, user);
     const b = await backend;
     const body = typeof init.body === "string" && init.body ? JSON.parse(init.body) : undefined;
     return await answer(b, init.method ?? "GET", url.pathname.slice("/rest/v1/".length), url.searchParams, headers, body, () => real(url, init));

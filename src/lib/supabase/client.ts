@@ -19,8 +19,8 @@ export function supabaseBrowser(): SupabaseClient {
 }
 
 /**
- * While demo mode is on, every request goes through here. Database requests are answered in this tab, photos can be
- * looked at but not changed, and sign-in works as always.
+ * In the demo every request goes through here. Database requests are answered in this browser, photos can be looked at
+ * but not changed, and sign-in works as always.
  */
 const demoGate: typeof fetch = async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input);

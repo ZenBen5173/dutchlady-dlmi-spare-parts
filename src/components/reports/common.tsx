@@ -4,6 +4,7 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { SpendMove } from "./useSpend";
+import { isDemo } from "@/lib/demo/flag";
 
 /** Marks a figure that uses estimated prices or little usage. What it rests on is one hover or tap away. */
 export function Estimate({ lines }: { lines: (string | false | null | undefined)[] }) {
@@ -43,7 +44,7 @@ export function Toggle<T extends string>({ value, onChange, options }: { value: 
 const THIN = 300;
 export function usageBasis(moves: SpendMove[]) {
   const takes = moves.filter((m) => m.type === "take");
-  return [takes.length < THIN && `Only ${takes.length} ${takes.length === 1 ? "take was" : "takes were"} logged in 12 months.`, takes.some((m) => m.is_simulated) && "Demo usage is included."];
+  return [takes.length < THIN && `Only ${takes.length} ${takes.length === 1 ? "take was" : "takes were"} logged in 12 months.`, !isDemo() && takes.some((m) => m.is_simulated) && "Demo usage is included."];
 }
 
 /** The outline of a report while its figures load, so a click on a tab is answered at once. */

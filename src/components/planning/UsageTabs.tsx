@@ -6,6 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { downloadCsv, errMsg, fmtDate } from "@/lib/utils";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { Loading, PartCell, Pill, Table, TabHeader, daysFromToday, money, td } from "./common";
+import { isDemo } from "@/lib/demo/flag";
 
 interface Cycle {
   part_id: number;
@@ -170,7 +171,7 @@ export function KitsTab({ toast }: { toast: (m: string, ok?: boolean) => void })
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">{k.name}</div>
                     <div className="text-xs text-slate-500">
-                      {machineName(k.machine_id)} · {k.kit_parts.length} parts {k.is_demo && "· demo"}
+                      {machineName(k.machine_id)} · {k.kit_parts.length} parts {k.is_demo && !isDemo() && "· demo"}
                     </div>
                   </div>
                   {short.length === 0 ? <Pill tone="green">Ready</Pill> : <Pill tone="red">{short.length} short</Pill>}

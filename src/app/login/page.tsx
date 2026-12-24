@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
@@ -14,7 +14,6 @@ import {
   User,
   Wrench,
 } from "lucide-react";
-import { isDemo, switchDemo } from "@/lib/demo/flag";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { usernameToEmail } from "@/lib/utils";
 
@@ -42,11 +41,6 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   // demo only: the GitHub / Google buttons aren't connected yet, so they just say so
   const [soon, setSoon] = useState<"GitHub" | "Google" | null>(null);
-
-  // whoever signs in next starts with real data
-  useEffect(() => {
-    if (isDemo()) switchDemo(false);
-  }, []);
 
   const goHome = () => {
     router.replace("/");

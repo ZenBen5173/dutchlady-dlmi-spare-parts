@@ -6,6 +6,7 @@ import { ArrowLeft, Loader2, Printer } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { fmtDate } from "@/lib/utils";
+import { isDemo } from "@/lib/demo/flag";
 
 interface Row {
   id: number;
@@ -28,7 +29,7 @@ const TYPE_LABEL: Record<string, string> = { take: "Taken", return: "Returned", 
 function Report() {
   const sp = useSearchParams();
   const { profile } = useApp();
-  const [includeSim, setIncludeSim] = useState(false);
+  const [includeSim, setIncludeSim] = useState(isDemo());
   const [rows, setRows] = useState<Row[] | null>(null);
   const type = sp.get("type") ?? "";
   const from = sp.get("from") ?? "";
@@ -70,9 +71,11 @@ function Report() {
         <Link href="/history" className="btn-secondary">
           <ArrowLeft className="size-4" /> Back
         </Link>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={includeSim} onChange={(e) => setIncludeSim(e.target.checked)} /> Include simulated demo records
-        </label>
+        {!isDemo() && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={includeSim} onChange={(e) => setIncludeSim(e.target.checked)} /> Include simulated demo records
+          </label>
+        )}
         <button className="btn-primary ml-auto" onClick={() => window.print()} disabled={!rows}>
           <Printer className="size-4" /> Print / Save as PDF
         </button>
@@ -95,7 +98,7 @@ function Report() {
             <span className="text-slate-500">Generated:</span> {fmtDate(new Date().toISOString(), true)} by {profile.full_name}
           </div>
         </div>
-        {includeSim && <div className="mt-2 text-xs font-semibold text-amber-700">Includes simulated demo records, marked “SIM”. Not for a real audit.</div>}
+        {includeSim && <div className="mt-2 text-xs font-semibold text-amber-700">{isDemo() ? "Includes sample records." : "Includes simulated demo records, marked “SIM”."} Not for a real audit.</div>}
       </header>
 
       {!rows ? (
@@ -141,7 +144,7 @@ function Report() {
                   <td className="py-1 pr-2 whitespace-nowrap">
                     {TYPE_LABEL[r.type] ?? r.type}
                     {r.status === "pending" && " (pending)"}
-                    {r.is_simulated && <b className="ml-1 text-amber-700">SIM</b>}
+                    {r.is_simulated && !isDemo() && <b className="ml-1 text-amber-700">SIM</b>}
                   </td>
                   <td className="py-1 pr-2 text-right tabular-nums">{r.qty}</td>
                   <td className="py-1 pr-2 text-right tabular-nums">{r.balance_after ?? "—"}</td>

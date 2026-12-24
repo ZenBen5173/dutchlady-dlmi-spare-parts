@@ -83,7 +83,7 @@ describe("queries", () => {
     const locked = await rows("stock_count_lines", "select=part_id,count:stock_counts!inner(status)&count.status=eq.open");
     expect(locked.length).toBeGreaterThan(0);
     const people = await rows("stock_counts", "select=name,starter:profiles!stock_counts_counted_by_fkey(full_name)");
-    expect(people[0].starter.full_name).toContain("sample");
+    expect(people[0].starter.full_name).toBe("Aisyah");
     const page = await get("parts", "select=id&order=id.desc&offset=10&limit=5", { prefer: "count=exact" });
     expect(page.headers.get("content-range")).toBe("10-14/1200");
     expect(((await page.json()) as Row[])[0].id).toBe(1190);

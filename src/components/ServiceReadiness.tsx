@@ -8,6 +8,7 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import { StatusBadge, type Status } from "@/components/ui/status-badge";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { cn, errMsg, fmtDate } from "@/lib/utils";
+import { isDemo } from "@/lib/demo/flag";
 
 interface PlanPart {
   qty: number;
@@ -217,7 +218,7 @@ function ServicesDialog({
                     <div className="font-semibold">{p.title}</div>
                     <div className="text-xs text-slate-500">
                       {machineName(p.machine_id)} · {fmtDate(p.planned_on)}
-                      {p.is_demo && " · demo"}
+                      {p.is_demo && !isDemo() && " · demo"}
                     </div>
                   </div>
                   {p.service_plan_parts.length === 0 ? (

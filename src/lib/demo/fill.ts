@@ -5,17 +5,17 @@ import { addDays, DAY, dayOf, daysBetween, VIEWS, type Tables } from "./views";
 
 // Fills what Dutch Lady has not filled in yet with sample data. Two rules:
 //   1. a value or list that has real data keeps it,
-//   2. nothing here is saved: the rows live in this tab until the page is loaded again.
+//   2. nothing here is saved: the rows live in this browser until the next day.
 // The same parts get the same sample data every time, so numbers don't jump between visits.
 
-/** Invented people, so no real person seems to have done something they did not. */
+/** Invented people, with names no one in the store has, so no real person seems to have done something they did not. */
 export const SAMPLE_PEOPLE: Row[] = [
-  { id: "demo-siti", username: "demo.siti", full_name: "Siti (sample)", role: "storekeeper" },
-  { id: "demo-farid", username: "demo.farid", full_name: "Farid (sample)", role: "technician" },
-  { id: "demo-mei", username: "demo.mei", full_name: "Mei Ling (sample)", role: "technician" },
-  { id: "demo-kumar", username: "demo.kumar", full_name: "Kumar (sample)", role: "technician" },
+  { id: "demo-aisyah", username: "demo.aisyah", full_name: "Aisyah", role: "storekeeper" },
+  { id: "demo-hakim", username: "demo.hakim", full_name: "Hakim", role: "technician" },
+  { id: "demo-weijie", username: "demo.weijie", full_name: "Wei Jie", role: "technician" },
+  { id: "demo-priya", username: "demo.priya", full_name: "Priya", role: "technician" },
 ].map((p) => ({ ...p, active: true, email: null, nickname: null, created_at: "2026-01-01T00:00:00Z", sample: true }));
-const [SITI, FARID] = SAMPLE_PEOPLE;
+const [AISYAH, HAKIM] = SAMPLE_PEOPLE;
 
 /** The columns the database works out by itself. */
 export function derive(p: Row) {
@@ -42,7 +42,7 @@ const paidEach = (part: Row, orderedAt: number) => {
   return money(part.unit_price * (0.9 - Math.min(12, Math.max(0, month - SAMPLES_FROM)) * 0.006 + (chance(part.id * 31 + month, 43) - 0.5) * 0.08));
 };
 const SAMPLES_FROM = Math.floor(Date.parse("2026-01-01") / (30 * DAY));
-const SAMPLE_REF = "SAMPLE-";
+const SAMPLE_REF = "QT-S";
 
 const WEARS = /seal|o-ring|belt|bearing|gasket|roller|bushing|filter|knife|nozzle/i;
 const HAS_WARRANTY = /sensor|valve|cylinder|electrical|pump|heater|inductor/i;
@@ -81,7 +81,7 @@ function fillParts(t: Tables) {
 
 function fillSuppliers(t: Tables) {
   for (const s of t.suppliers) {
-    s.contact_name ??= "Sample contact";
+    s.contact_name ??= "Sales desk";
     s.phone ??= "03-0000 0000";
     s.email ??= "sales@example.com";
     if (!s.shipping_cost) s.shipping_cost = s.is_oem ? 350 : 30 + 10 * Math.floor(chance(s.id, 1) * 9);
@@ -208,11 +208,11 @@ function counts(t: Tables, events: Event[], now: number) {
   picked.forEach(([shelf, parts], i) => {
     const { hours, state } = plans[i];
     const id = nextId(t.stock_counts);
-    const by = state === "waiting" ? FARID : SITI;
+    const by = state === "waiting" ? HAKIM : AISYAH;
     t.stock_counts.push({
       id, bin: null, name: `Shelf ${shelf}`, status: state === "posted" ? "posted" : "open", counted_by: by.id, created_at: iso(hours),
       submitted_by: state === "open" ? null : by.id, submitted_at: state === "open" ? null : iso(hours - 1.5),
-      signed_off_by: state === "posted" ? FARID.id : null, posted_at: state === "posted" ? iso(hours - 2) : null, cancelled_at: null, return_note: null,
+      signed_off_by: state === "posted" ? HAKIM.id : null, posted_at: state === "posted" ? iso(hours - 2) : null, cancelled_at: null, return_note: null,
     });
     parts.forEach((part, n) => {
       const line: Row = {
@@ -224,7 +224,7 @@ function counts(t: Tables, events: Event[], now: number) {
       // one part in each finished shelf was a piece short
       const off = n === 1 && part.qty_on_hand > 0 ? -1 : 0;
       Object.assign(line, { counted_qty: part.qty_on_hand + off, variance: off, counted_at: iso(hours - 0.05 * (n + 1)), counted_by: by.id });
-      if (off && state === "posted") events.push({ part, at: now - (hours - 2) * 3_600_000, qty: off, type: "count_adjust", reason: "Taken without logging", who: FARID });
+      if (off && state === "posted") events.push({ part, at: now - (hours - 2) * 3_600_000, qty: off, type: "count_adjust", reason: "Taken without logging", who: HAKIM });
       if (off && isBig({ ...line, part } as unknown as Parameters<typeof isBig>[0]))
         Object.assign(line, { first_qty: line.counted_qty, recounted_at: iso(hours - 1), reason: "Taken without logging" });
     });
@@ -256,7 +256,7 @@ function record(t: Tables, events: Event[], now: number) {
       const before = list[i + 1]?.at;
       if (balance > most && before && e.at - before > 2 * DAY) {
         const left = Math.floor(chance(part.id, i) * 2);
-        add(part, (e.at + before) / 2, "receive", balance - left, balance, SITI, { reason: "Restock arrived" });
+        add(part, (e.at + before) / 2, "receive", balance - left, balance, AISYAH, { reason: "Restock arrived" });
         balance = left;
       }
     });
@@ -284,9 +284,9 @@ function orders(t: Tables, received: Row[], spare: Row[], now: number) {
   const add = (supplier: Row, lines: { part: Row; qty: number; got: number | null }[], status: string, times: { created: number; ordered?: number; arrived?: number; shelved?: number; cancelled?: number }, expected: string | null) => {
     const id = nextId(t.purchase_orders);
     const total = lines.reduce((s, l) => s + l.qty * paidEach(l.part, times.ordered ?? times.created), 0);
-    const stamp = (what: string, at?: number) => ({ [`${what}_at`]: at ? iso(at) : null, [`${what}_by`]: at ? SITI.id : null });
+    const stamp = (what: string, at?: number) => ({ [`${what}_at`]: at ? iso(at) : null, [`${what}_by`]: at ? AISYAH.id : null });
     t.purchase_orders.push({
-      id, supplier_id: supplier.id, status, notes: null, created_by: SITI.id, created_at: iso(times.created),
+      id, supplier_id: supplier.id, status, notes: null, created_by: AISYAH.id, created_at: iso(times.created),
       title: `${lines[0].part.description ?? lines[0].part.code}${lines.length > 1 ? ` and ${lines.length - 1} more` : ""} from ${supplier.name}`,
       supplier_ref: times.ordered ? `${SAMPLE_REF}${1000 + id}` : null, quoted_total: times.ordered ? money(total + supplier.shipping_cost) : null,
       expected_on: expected, ...stamp("ordered", times.ordered), ...stamp("arrived", times.arrived), ...stamp("shelved", times.shelved), ...stamp("cancelled", times.cancelled),
@@ -375,10 +375,10 @@ function boxes(t: Tables, received: Row[]) {
       left -= qty_left;
       rows.push({ part_id: p.id, received_on, qty_in, qty_left, source, created_at: `${received_on ?? "2026-01-01"}T00:00:00Z` });
     };
-    for (const r of byPart.get(p.id) ?? []) if (left > 0) put(dayOf(r.created_at), r.qty, Math.min(left, r.qty), r.note ?? "Sample delivery");
+    for (const r of byPart.get(p.id) ?? []) if (left > 0) put(dayOf(r.created_at), r.qty, Math.min(left, r.qty), r.note ?? "Delivery");
     if (left >= 4 && !byPart.has(p.id)) {
       const n = Math.ceil(left * (0.3 + chance(p.id, 11) * 0.3));
-      put(addDays(today, -10 - Math.floor(chance(p.id, 12) * 120)), n, n, "Sample delivery");
+      put(addDays(today, -10 - Math.floor(chance(p.id, 12) * 120)), n, n, "Delivery");
     }
     if (left > 0) put(null, left, left, "Opening stock");
   }
@@ -403,7 +403,7 @@ function pricesAndPapers(t: Tables, now: number) {
         t.part_prices.push({
           id: id++, part_id: p.id, supplier_id, kind, unit_price: money(p.unit_price * times), qty: 1 + Math.floor(chance(p.id, 28) * 5),
           shipping_total: kind === "quote" ? (t.suppliers.find((s) => s.id === supplier_id)?.shipping_cost ?? null) : null,
-          priced_on: addDays(today, -Math.floor(ago)), order_id: null, note: "Sample price", created_by: null, created_at,
+          priced_on: addDays(today, -Math.floor(ago)), order_id: null, note: null, created_by: null, created_at,
         });
       }
     }
@@ -415,7 +415,7 @@ function pricesAndPapers(t: Tables, now: number) {
         t.part_prices.push({
           id: id++, part_id: l.part_id, supplier_id: o.supplier_id, kind: "paid", unit_price: paidEach(parts.get(l.part_id)!, Date.parse(o.ordered_at)), qty: l.qty,
           shipping_total: t.suppliers.find((s) => s.id === o.supplier_id)?.shipping_cost ?? null,
-          priced_on: dayOf(o.ordered_at), order_id: o.id, note: "Sample price", created_by: null, created_at,
+          priced_on: dayOf(o.ordered_at), order_id: o.id, note: null, created_by: null, created_at,
         });
     }
   }
@@ -423,8 +423,8 @@ function pricesAndPapers(t: Tables, now: number) {
     t.parts.forEach((p, i) => {
       const page = String(10 + Math.floor(chance(p.id, 31) * 180));
       const base = { part_id: p.id, file_path: null, url: "https://example.com/", created_by: null, created_at };
-      t.part_documents.push({ id: 2 * i + 1, ...base, title: "Sample maintenance manual", kind: "manual", page });
-      t.part_documents.push({ id: 2 * i + 2, ...base, title: "Sample drawing", kind: "drawing", page: null });
+      t.part_documents.push({ id: 2 * i + 1, ...base, title: "Maintenance manual", kind: "manual", page });
+      t.part_documents.push({ id: 2 * i + 2, ...base, title: "Drawing", kind: "drawing", page: null });
     });
 }
 
@@ -444,7 +444,7 @@ function planning(t: Tables, kits: ReturnType<typeof usage>["kits"], now: number
     add("New Year's Day", "holiday", "2027-01-01", "2027-01-01");
     add("Chinese New Year", "holiday", "2027-02-06", "2027-02-07");
     add("Hari Raya Aidilfitri (expected)", "holiday", "2027-03-10", "2027-03-11");
-    if (serviced[0]) add(`${serviced[0].name} yearly service (sample)`, "shutdown", addDays(today, 22), addDays(today, 23), serviced[0].id);
+    if (serviced[0]) add(`${serviced[0].name} yearly service`, "shutdown", addDays(today, 22), addDays(today, 23), serviced[0].id);
   }
   if (!t.service_plans.length) {
     const wear = VIEWS.part_wear_cycles(t);
@@ -458,7 +458,7 @@ function planning(t: Tables, kits: ReturnType<typeof usage>["kits"], now: number
   if (!t.warranty_claims.length)
     VIEWS.warranty_candidates(t).slice(0, 5).forEach((w, i) =>
       t.warranty_claims.push({
-        movement_id: w.movement_id, status: ["claimed", "approved", "rejected", "approved", "approved"][i], note: "Sample claim", updated_by: null,
+        movement_id: w.movement_id, status: ["claimed", "approved", "rejected", "approved", "approved"][i], note: null, updated_by: null,
         // suppliers take about ten days to answer
         updated_at: new Date(Math.min(now, Date.parse(w.failed_on) + 10 * DAY)).toISOString(),
       }),

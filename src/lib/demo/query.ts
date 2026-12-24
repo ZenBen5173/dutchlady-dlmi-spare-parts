@@ -111,7 +111,7 @@ export function matches(value: unknown, cond: string): boolean {
       return new RegExp(`^${re}$`, op === "ilike" ? "is" : "s").test(String(value));
     }
   }
-  throw new QueryError(`Demo mode can't filter with "${op}"`);
+  throw new QueryError(`The demo can't filter with "${op}"`);
 }
 
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
@@ -158,7 +158,7 @@ function linker(source: Source, base: string, sample: Row, e: Embed): (row: Row)
     return (row) => byId.get(row[own]) ?? null;
   }
   const back = KEY_TO[base];
-  if (!back) throw new QueryError(`Demo mode can't join ${base} with ${e.table}`);
+  if (!back) throw new QueryError(`The demo can't join ${base} with ${e.table}`);
   const groups = new Map<unknown, Row[]>();
   for (const r of target) groups.set(r[back], [...(groups.get(r[back]) ?? []), r]);
   return (row) => groups.get(row.id) ?? [];
