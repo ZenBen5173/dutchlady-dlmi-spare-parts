@@ -106,7 +106,7 @@ export function SavingsReport() {
   }, [supplier]);
 
   if (error) return <LoadError msg={error} />;
-  if (!spend) return <Loading />;
+  if (!spend) return <Loading what="savings" />;
   // the total and the short list hold only parts that were used and have two exact prices
   const main = swaps.filter((s) => s.exact && s.perYear > 0);
   const others = swaps.filter((s) => !main.includes(s));

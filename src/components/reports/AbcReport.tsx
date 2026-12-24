@@ -74,7 +74,7 @@ export function AbcReport() {
   );
 
   if (error) return <LoadError msg={error} />;
-  if (!spend) return <Loading />;
+  if (!spend) return <Loading what="ABC analysis" />;
   const total = rows.reduce((s, r) => s + r.value, 0);
   const guessed = rows.reduce((s, r) => s + (r.part.price_estimated ? r.value : 0), 0);
   const noPrice = spend.parts.filter((p) => p.unit_price == null).length;

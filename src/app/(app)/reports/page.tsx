@@ -15,7 +15,9 @@ import { StockDonuts, useStockKpis } from "@/components/stock/StockDonuts";
 import { PageHeader } from "@/components/ui";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { signImageUrls } from "@/lib/images";
+import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { switchTab } from "@/lib/switchTab";
 import type { Part } from "@/lib/types";
 
 interface ByMachine {
@@ -73,9 +75,9 @@ async function loadTopParts(): Promise<TopPart[]> {
 function Overview() {
   const kpi = useStockKpis();
   const router = useRouter();
-  const [byMachine, setByMachine] = useState<ByMachine[]>([]);
-  const [topParts, setTopParts] = useState<TopPart[]>([]);
-  const [ready, setReady] = useState(false);
+  const [byMachine, setByMachine] = useLastSeen<ByMachine[]>("reports-by-machine", []);
+  const [topParts, setTopParts] = useLastSeen<TopPart[]>("reports-top-parts", []);
+  const [ready, setReady] = useLastSeen("reports-ready", false);
   const [topView, setTopView] = useState<CatalogueView>("catalogue");
   // remembered while the app is open, like the other Catalogue / Table pages; read after mount because the server has no storage
   useEffect(() => {
@@ -100,14 +102,14 @@ function Overview() {
       setTopParts(tp);
       setReady(true);
     });
-  }, []);
+  }, [setByMachine, setTopParts, setReady]);
 
   // "what will run out next" on Home links to that list, which is only on the page once the data is in
   useEffect(() => {
     if (ready && location.hash === "#run-out") document.getElementById("run-out")?.scrollIntoView({ block: "start" });
   }, [ready]);
 
-  if (!ready) return <Loading />;
+  if (!ready) return <Loading what="overview" />;
 
   return (
     <div className="space-y-4">
@@ -174,13 +176,12 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 function Reports() {
-  const router = useRouter();
   const param = useSearchParams().get("tab");
   const tab: Tab = TABS.find((t) => t.id === param)?.id ?? "overview";
   return (
     <div>
       <PageHeader title="Reports" />
-      <UnderlineTabs label="Reports" tabs={[...TABS]} value={tab} onChange={(t) => router.replace(`/reports?tab=${t}`, { scroll: false })} />
+      <UnderlineTabs label="Reports" tabs={[...TABS]} value={tab} onChange={(t) => switchTab(`/reports?tab=${t}`)} />
       {tab === "overview" && <Overview />}
       {tab === "abc" && <AbcReport />}
       {tab === "savings" && <SavingsReport />}

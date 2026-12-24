@@ -1,6 +1,7 @@
 "use client";
 import { Loader2 } from "lucide-react";
 import { HelpPopover } from "@/components/ui/help-popover";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { SpendMove } from "./useSpend";
 
@@ -45,9 +46,25 @@ export function usageBasis(moves: SpendMove[]) {
   return [takes.length < THIN && `Only ${takes.length} ${takes.length === 1 ? "take was" : "takes were"} logged in 12 months.`, takes.some((m) => m.is_simulated) && "Demo usage is included."];
 }
 
-export const Loading = () => (
-  <div className="flex justify-center py-20">
-    <Loader2 className="size-6 animate-spin text-slate-400" />
+/** The outline of a report while its figures load, so a click on a tab is answered at once. */
+export const Loading = ({ what }: { what: string }) => (
+  <div role="status" className="space-y-4">
+    <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+      <Loader2 className="size-4 animate-spin text-primary" /> Loading {what}…
+    </p>
+    <div className="card flex flex-col items-center gap-x-10 gap-y-6 p-6 md:flex-row md:px-10" aria-hidden>
+      <Skeleton className="size-[200px] shrink-0 rounded-full [mask:radial-gradient(circle,transparent_76px,#000_77px)]" />
+      <div className="grid w-full flex-1 grid-cols-3 gap-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-32 rounded-2xl" style={{ animationDelay: `${i * 120}ms` }} />
+        ))}
+      </div>
+    </div>
+    <div className="card space-y-3 p-4" aria-hidden>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <Skeleton key={i} className="h-10" style={{ animationDelay: `${i * 120}ms` }} />
+      ))}
+    </div>
   </div>
 );
 

@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { switchTab } from "@/lib/switchTab";
 import { Clock, Download, History, Loader2, Printer } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MovementList, type MovementRow } from "@/components/MovementList";
@@ -15,7 +16,6 @@ const PAGE = 50;
 
 export default function HistoryPage() {
   const { profile } = useApp();
-  const router = useRouter();
   const tab = useSearchParams().get("tab") === "mine" ? "mine" : "all";
   const [mine, setMine] = useState<LogRow[] | null>(null);
   const loadMine = useCallback(async () => {
@@ -106,7 +106,7 @@ export default function HistoryPage() {
       <UnderlineTabs
         label="History"
         value={tab}
-        onChange={(id) => router.replace(id === "mine" ? "/history?tab=mine" : "/history", { scroll: false })}
+        onChange={(id) => switchTab(id === "mine" ? "/history?tab=mine" : "/history")}
         tabs={[
           { id: "all", label: "All activity", icon: History },
           { id: "mine", label: "My logs", icon: Clock, count: mine?.length },

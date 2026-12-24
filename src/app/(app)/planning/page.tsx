@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader, Toast } from "@/components/ui";
 import { CombinedTab, ReorderTab } from "@/components/planning/ReorderTabs";
 import { KitsTab } from "@/components/planning/UsageTabs";
 import { WarrantyTab } from "@/components/planning/PlanTabs";
+import { switchTab } from "@/lib/switchTab";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -18,7 +19,6 @@ type TabKey = (typeof TABS)[number]["key"];
 
 function Planning() {
   const params = useSearchParams();
-  const router = useRouter();
   const tab = (TABS.find((t) => t.key === params.get("tab"))?.key ?? "reorder") as TabKey;
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const say = useCallback((msg: string, ok = true) => setToast({ msg, ok }), []);
@@ -31,7 +31,7 @@ function Planning() {
           {TABS.map((t) => (
             <button
               key={t.key}
-              onClick={() => router.replace(`/planning?tab=${t.key}`, { scroll: false })}
+              onClick={() => switchTab(`/planning?tab=${t.key}`)}
               className={cn(
                 "rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap",
                 tab === t.key ? "bg-card text-brand-700 shadow-sm" : "text-slate-600 hover:text-slate-900",
