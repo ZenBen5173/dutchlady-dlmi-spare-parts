@@ -118,7 +118,7 @@ export function SavingsReport() {
     <div className="space-y-8">
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <ReportTitle title="Cheaper parts of the same spec">
+          <ReportTitle title="Could save with cheaper parts">
             <p>Pairs in the catalogue with the same type, size and material, where one costs less.</p>
             <p>Check the drawing before buying. OEM only and food contact parts need approval first.</p>
           </ReportTitle>
@@ -171,7 +171,7 @@ export function SavingsReport() {
 
       {costed.length > 0 && (
         <section className="space-y-4">
-          <ReportTitle title="Shipping saved by ordering together">
+          <ReportTitle title="Could save by ordering together">
             <p>One delivery for each supplier instead of one for each part that needs ordering now.</p>
           </ReportTitle>
           <ul className="card divide-y divide-border">

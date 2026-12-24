@@ -36,6 +36,13 @@ function randomFrom(seed: number) {
 /** A fixed number between 0 and 1 for a part. */
 const chance = (id: number, salt: number) => randomFrom(id * 7919 + salt)();
 const money = (n: number) => Math.max(0.05, Math.round(n * 100) / 100);
+/** What was paid each on a sample order: mostly a little under the usual price, now and then above it. */
+const paidEach = (part: Row, orderedAt: number) => {
+  const month = Math.floor(orderedAt / (30 * DAY));
+  return money(part.unit_price * (0.9 - Math.min(12, Math.max(0, month - SAMPLES_FROM)) * 0.006 + (chance(part.id * 31 + month, 43) - 0.5) * 0.08));
+};
+const SAMPLES_FROM = Math.floor(Date.parse("2026-01-01") / (30 * DAY));
+const SAMPLE_REF = "SAMPLE-";
 
 const WEARS = /seal|o-ring|belt|bearing|gasket|roller|bushing|filter|knife|nozzle/i;
 const HAS_WARRANTY = /sensor|valve|cylinder|electrical|pump|heater|inductor/i;
@@ -133,6 +140,20 @@ function usage(t: Tables, me: Row, now: number) {
     const each = part.qty_on_hand > 5 && rnd() < 0.4 ? 2 : 1;
     for (let ago = between(1, cycle); ago < 365; ago += cycle * between(0.88, 1.12))
       events.push({ part, at: shift(ago), qty: -each, type: "take", reason: "Wear replacement", who: tech() });
+  }
+
+  // one busy part from each smaller supplier, so there is more than one supplier to compare
+  const size = new Map<number, number>();
+  for (const p of t.parts) if (p.active) size.set(p.supplier_id, (size.get(p.supplier_id) ?? 0) + 1);
+  const largest = Math.max(0, ...size.values());
+  const compared = new Set<number>();
+  for (const part of pool) {
+    if (part.supplier_id == null || size.get(part.supplier_id) === largest || compared.has(part.supplier_id) || compared.size === 8) continue;
+    if (used.has(part.id) || part.qty_on_hand < 2 || part.warranty_months != null) continue;
+    compared.add(part.supplier_id);
+    used.add(part.id);
+    const cycle = between(7, 13);
+    for (let ago = between(1, cycle); ago < 365; ago += cycle * between(0.88, 1.12)) events.push({ part, at: shift(ago), qty: -1, type: "take", reason: "Wear replacement", who: tech() });
   }
 
   // 3. parts that broke again inside their warranty
@@ -262,12 +283,12 @@ function orders(t: Tables, received: Row[], spare: Row[], now: number) {
   const iso = (ms: number) => new Date(ms).toISOString();
   const add = (supplier: Row, lines: { part: Row; qty: number; got: number | null }[], status: string, times: { created: number; ordered?: number; arrived?: number; shelved?: number; cancelled?: number }, expected: string | null) => {
     const id = nextId(t.purchase_orders);
-    const total = lines.reduce((s, l) => s + l.qty * l.part.unit_price, 0);
+    const total = lines.reduce((s, l) => s + l.qty * paidEach(l.part, times.ordered ?? times.created), 0);
     const stamp = (what: string, at?: number) => ({ [`${what}_at`]: at ? iso(at) : null, [`${what}_by`]: at ? SITI.id : null });
     t.purchase_orders.push({
       id, supplier_id: supplier.id, status, notes: null, created_by: SITI.id, created_at: iso(times.created),
       title: `${lines[0].part.description ?? lines[0].part.code}${lines.length > 1 ? ` and ${lines.length - 1} more` : ""} from ${supplier.name}`,
-      supplier_ref: times.ordered ? `SAMPLE-${1000 + id}` : null, quoted_total: times.ordered ? money(total + supplier.shipping_cost) : null,
+      supplier_ref: times.ordered ? `${SAMPLE_REF}${1000 + id}` : null, quoted_total: times.ordered ? money(total + supplier.shipping_cost) : null,
       expected_on: expected, ...stamp("ordered", times.ordered), ...stamp("arrived", times.arrived), ...stamp("shelved", times.shelved), ...stamp("cancelled", times.cancelled),
     });
     for (const l of lines)
@@ -289,12 +310,14 @@ function orders(t: Tables, received: Row[], spare: Row[], now: number) {
     const byPart = new Map<number, number>();
     for (const r of g) byPart.set(r.part_id, (byPart.get(r.part_id) ?? 0) + r.qty);
     const last = i === deliveries.length - 1;
+    // some suppliers are often late, others hardly ever
+    const late = chance(i, 3) < 0.04 + chance(supplier.id, 41) * 0.5;
     const id = add(
       supplier,
       [...byPart].map(([p, qty]) => ({ part: parts.get(p)!, qty, got: qty })),
       last ? "arrived" : "shelved",
       { created: ordered - 3 * DAY, ordered, arrived, shelved: last ? undefined : Math.min(arrived + 4 * 3_600_000, now) },
-      dayOf(iso(arrived + (chance(i, 3) < 0.3 ? -3 : 1) * DAY)),
+      dayOf(iso(arrived + (late ? -1 - Math.floor(chance(i, 5) * 8) : Math.floor(chance(i, 5) * 3)) * DAY)),
     );
     for (const r of g) r.note = orderRef(id);
   });
@@ -384,6 +407,17 @@ function pricesAndPapers(t: Tables, now: number) {
         });
       }
     }
+    // and what was paid on the sample orders that have arrived
+    const parts = new Map(t.parts.map((p) => [p.id, p]));
+    for (const o of t.purchase_orders) {
+      if (!o.arrived_at || !o.supplier_ref?.startsWith(SAMPLE_REF)) continue;
+      for (const l of t.purchase_order_lines.filter((x) => x.order_id === o.id))
+        t.part_prices.push({
+          id: id++, part_id: l.part_id, supplier_id: o.supplier_id, kind: "paid", unit_price: paidEach(parts.get(l.part_id)!, Date.parse(o.ordered_at)), qty: l.qty,
+          shipping_total: t.suppliers.find((s) => s.id === o.supplier_id)?.shipping_cost ?? null,
+          priced_on: dayOf(o.ordered_at), order_id: o.id, note: "Sample price", created_by: null, created_at,
+        });
+    }
   }
   if (!t.part_documents.length)
     t.parts.forEach((p, i) => {
@@ -422,7 +456,13 @@ function planning(t: Tables, kits: ReturnType<typeof usage>["kits"], now: number
     });
   }
   if (!t.warranty_claims.length)
-    VIEWS.warranty_candidates(t).slice(0, 3).forEach((w, i) => t.warranty_claims.push({ movement_id: w.movement_id, status: ["claimed", "approved", "rejected"][i], note: "Sample claim", updated_by: null, updated_at: created_at }));
+    VIEWS.warranty_candidates(t).slice(0, 5).forEach((w, i) =>
+      t.warranty_claims.push({
+        movement_id: w.movement_id, status: ["claimed", "approved", "rejected", "approved", "approved"][i], note: "Sample claim", updated_by: null,
+        // suppliers take about ten days to answer
+        updated_at: new Date(Math.min(now, Date.parse(w.failed_on) + 10 * DAY)).toISOString(),
+      }),
+    );
 }
 
 export function notify(t: Tables, me: Row, kind: string, title: string, body: string | null, link: string, hoursAgo = 0) {

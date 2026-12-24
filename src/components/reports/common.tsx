@@ -73,5 +73,8 @@ export const LoadError = ({ msg }: { msg: string }) => <p className="card p-6 te
 export const rm = (v: number, estimated = false) =>
   `${estimated ? "~" : ""}RM ${v.toLocaleString("en-MY", v < 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
 
+/** The same, with the minus sign in front of the RM. */
+export const signedRm = (v: number, estimated = false) => `${v < 0 ? "−" : ""}${rm(Math.abs(v), estimated)}`;
+
 /** Short enough for the middle of a donut: RM 27,191, but RM 2.17M. */
 export const rmShort = (v: number, estimated = false) => (v < 1e6 ? rm(v, estimated) : `${estimated ? "~" : ""}RM ${(v / 1e6).toFixed(2)}M`);

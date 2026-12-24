@@ -14,7 +14,7 @@ export interface Spend {
 }
 
 /** Every row: the API gives at most 1,000 at a time. Two pages are asked for together, so most lists need one wait. */
-async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+export async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 2000) {
     for (const { data, error } of await Promise.all([page(from, from + 999), page(from + 1000, from + 1999)])) {

@@ -8,6 +8,7 @@ import { MachineHealthChart } from "@/components/MachineHealthChart";
 import { PartRow } from "@/components/PartRow";
 import { AbcReport } from "@/components/reports/AbcReport";
 import { Loading } from "@/components/reports/common";
+import { SavedSoFar } from "@/components/reports/SavedSoFar";
 import { SavingsReport } from "@/components/reports/SavingsReport";
 import { ServiceReadiness } from "@/components/ServiceReadiness";
 import { RunoutList } from "@/components/stock/RunoutList";
@@ -184,7 +185,12 @@ function Reports() {
       <UnderlineTabs label="Reports" tabs={[...TABS]} value={tab} onChange={(t) => switchTab(`/reports?tab=${t}`)} />
       {tab === "overview" && <Overview />}
       {tab === "abc" && <AbcReport />}
-      {tab === "savings" && <SavingsReport />}
+      {tab === "savings" && (
+        <div className="space-y-10">
+          <SavedSoFar />
+          <SavingsReport />
+        </div>
+      )}
     </div>
   );
 }

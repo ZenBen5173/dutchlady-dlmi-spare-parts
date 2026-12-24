@@ -1,17 +1,25 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Truck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { Loader2, Medal, Plus, Truck } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { LogoField } from "@/components/suppliers/LogoField";
+import { Scorecard } from "@/components/suppliers/Scorecard";
 import { SupplierLogo } from "@/components/suppliers/SupplierLogo";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types";
 import { Empty, Modal, PageHeader, PartImage, Toast } from "@/components/ui";
+import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { switchTab } from "@/lib/switchTab";
 import type { Supplier } from "@/lib/types";
 import { cn, errMsg } from "@/lib/utils";
 
-const BLANK: Partial<Supplier> = { name: "", contact_name: "", phone: "", email: "", lead_time_days: 14, notes: "" };
+const BLANK: Partial<Supplier> = { name: "", contact_name: "", phone: "", email: "", lead_time_days: 14, shipping_cost: 0, notes: "" };
+const TABS = [
+  { id: "list", label: "Suppliers", icon: Truck },
+  { id: "scorecard", label: "Scorecard", icon: Medal },
+] as const;
 
 type Row = Record<string, unknown> & { id: string; name: string; parts: number | null; supplier: Supplier; photos: string[] };
 
@@ -76,6 +84,15 @@ async function loadSupplied(ids: number[]) {
 }
 
 export default function SuppliersPage() {
+  return (
+    <Suspense>
+      <Suppliers />
+    </Suspense>
+  );
+}
+
+function Suppliers() {
+  const tab = useSearchParams().get("tab") === "scorecard" ? "scorecard" : "list";
   const { can, suppliers, reloadLookups } = useApp();
   const [edit, setEdit] = useState<Partial<Supplier> | null>(null);
   const [supplied, setSupplied] = useState<Awaited<ReturnType<typeof loadSupplied>>>(new Map());
@@ -117,6 +134,7 @@ export default function SuppliersPage() {
       phone: edit.phone || null,
       email: edit.email || null,
       lead_time_days: edit.lead_time_days ?? 14,
+      shipping_cost: edit.shipping_cost ?? 0,
       notes: edit.notes || null,
     };
     const { error } = edit.id ? await sb.from("suppliers").update(body).eq("id", edit.id) : await sb.from("suppliers").insert(body);
@@ -133,12 +151,17 @@ export default function SuppliersPage() {
       <PageHeader
         title="Suppliers"
         actions={
-          <button className="btn-primary" onClick={() => setEdit(BLANK)}>
-            <Plus className="size-4" /> Add supplier
-          </button>
+          tab === "list" && (
+            <button className="btn-primary" onClick={() => setEdit(BLANK)}>
+              <Plus className="size-4" /> Add supplier
+            </button>
+          )
         }
       />
-      {suppliers.length === 0 ? (
+      <UnderlineTabs label="Suppliers" tabs={[...TABS]} value={tab} onChange={(t) => switchTab(`/admin/suppliers?tab=${t}`)} />
+      {tab === "scorecard" ? (
+        <Scorecard />
+      ) : suppliers.length === 0 ? (
         <Empty icon={Truck} title="No suppliers yet" />
       ) : (
         <DataTable
@@ -182,6 +205,10 @@ export default function SuppliersPage() {
             <div>
               <label className="label">Lead time (days)</label>
               <input className="input" type="number" value={edit.lead_time_days ?? 14} onChange={(e) => setEdit({ ...edit, lead_time_days: Number(e.target.value) })} />
+            </div>
+            <div>
+              <label className="label">Delivery cost (RM)</label>
+              <input className="input" type="number" min={0} step="0.01" placeholder="Not known" value={edit.shipping_cost || ""} onChange={(e) => setEdit({ ...edit, shipping_cost: Number(e.target.value) })} />
             </div>
             <div>
               <label className="label">Notes (holidays, minimum order…)</label>
