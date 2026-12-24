@@ -12,11 +12,12 @@ function Take() {
   const sp = useSearchParams();
   const box = sp.get("box") ?? undefined;
   const shelf = sp.get("shelf") ?? undefined;
+  const part = Number(sp.get("part")) || undefined;
   const env = useMemo<TakeEnv>(() => ({ base: "/take", store: liveTakeStore, machines, stations, practice: false }), [machines, stations]);
   // another label opened while this page is on screen starts over
   return (
     <TakeEnvProvider value={env}>
-      <TakeFlow key={`${box}|${shelf}`} start={{ box, shelf }} />
+      <TakeFlow key={`${box}|${shelf}|${part}`} start={{ box, shelf, part }} />
     </TakeEnvProvider>
   );
 }

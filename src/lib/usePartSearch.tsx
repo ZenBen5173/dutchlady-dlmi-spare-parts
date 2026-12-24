@@ -262,6 +262,8 @@ export function usePartSearch(id: string) {
 
   return {
     parts,
+    /** Every active part, whatever the search and filters say. */
+    all,
     loading,
     photos,
     /** Any part loaded so far, also one the filters now hide. */

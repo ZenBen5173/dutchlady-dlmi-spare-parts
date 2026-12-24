@@ -24,6 +24,7 @@ import {
   BrainCircuit,
   HandGrab,
   QrCode,
+  Warehouse,
 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
@@ -55,6 +56,7 @@ const PAGES: Record<string, Page> = {
   "/take": { label: "Take a part", icon: HandGrab },
   "/reports": { label: "Reports", icon: BarChart3 },
   "/parts": { label: "Parts", icon: Boxes },
+  "/store": { label: "Store room", icon: Warehouse },
   "/count": { label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
   "/history": { label: "History", icon: History },
   "/purchasing/orders": { label: "Restock", icon: ClipboardList },
@@ -71,7 +73,7 @@ const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Home", icon: House, hrefs: ["/home"] },
   { label: "Take a part", icon: HandGrab, hrefs: ["/take"] },
   { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
-  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/purchasing/orders", "/history", "/labels"] },
+  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/store", "/count", "/purchasing/orders", "/history", "/labels"] },
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },

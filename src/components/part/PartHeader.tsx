@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronDown, Flag, MapPin, Minus, Plus, Trash2 } from "lucide-react";
+import { Box, ChevronDown, Flag, MapPin, Minus, Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "@/components/AppProvider";
 import { PartImage, StatusChip } from "@/components/ui";
 import { tween } from "@/lib/motion";
 import { fmtRM } from "@/lib/orders";
+import { spotsOf } from "@/lib/storeRoom";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { TASK_LABEL } from "@/lib/tasks";
 import type { Part, PartRisk, RestockTask } from "@/lib/types";
@@ -82,7 +83,7 @@ export function PartHeader({
             <Facts
               className="mt-4 max-sm:hidden"
               facts={[
-                ["Bin", part.bin],
+                ["Bin", <BinLink key="bin" part={part} />],
                 ["Supplier", supplier?.name],
                 ["Price each", priceText(part)],
               ]}
@@ -92,7 +93,7 @@ export function PartHeader({
         <Facts
           className="sm:hidden"
           facts={[
-            ["Bin", part.bin],
+            ["Bin", <BinLink key="bin" part={part} />],
             ["Price each", priceText(part)],
             ["Supplier", supplier?.name],
           ]}
@@ -162,6 +163,16 @@ export function PartHeader({
         <ChevronDown className={cn("size-4 transition-transform duration-200", more && "rotate-180")} />
       </button>
     </section>
+  );
+}
+
+/** The bin code, opening the 3D store room at that bin. */
+function BinLink({ part }: { part: Part }) {
+  if (!spotsOf(part.bin).length) return <>{part.bin || "—"}</>;
+  return (
+    <Link href={`/store?part=${part.id}`} title="Show in the 3D store room" className="inline-flex items-center gap-1 text-brand-600 hover:underline">
+      {part.bin} <Box className="size-3.5" aria-hidden />
+    </Link>
   );
 }
 

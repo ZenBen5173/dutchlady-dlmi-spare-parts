@@ -6,6 +6,7 @@ import { AmountStep } from "./AmountStep";
 import { FindStep } from "./FindStep";
 import { PracticeShelf } from "./PracticeShelf";
 import { Scanner } from "./Scanner";
+import { ShelfMap } from "@/components/store/ShelfMap";
 import { useTakeEnv } from "./TakeEnv";
 import { PartImage } from "@/components/ui";
 import { boxRef, isOnShelf, oldestFirst, readScan, shelvesOf, splitTake, type Box, type Take, type TakePart } from "@/lib/boxes";
@@ -23,7 +24,7 @@ const boxFacts = (b: Box, unit: string, several: boolean) =>
  * Taking a part, start to finish: find it (photo or search), go to its shelf and scan it, scan the oldest box, say how
  * many and why. Nothing is saved before the last button. `start` comes from a label read with the phone's own camera.
  */
-export function TakeFlow({ start }: { start?: { box?: string; shelf?: string } }) {
+export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; part?: number } }) {
   const { store, practice } = useTakeEnv();
   const [step, setStep] = useState<Step>("find");
   const [part, setPart] = useState<TakePart | null>(null);
@@ -92,6 +93,15 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string } }
     if (started.current) return;
     started.current = true;
     if (start?.shelf) setShelf(start.shelf);
+    if (start?.part) {
+      // chosen on another page (the 3D store room): straight to its shelf
+      setBusy(true);
+      open(start.part)
+        .then(() => setStep("shelf"))
+        .catch((e) => setProblem(errMsg(e)))
+        .finally(() => setBusy(false));
+      return;
+    }
     const s = start?.box ? readScan(start.box) : null;
     if (s?.kind !== "box") return;
     setBusy(true);
@@ -205,7 +215,9 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string } }
 
           {step === "shelf" && part && (
             <>
-              <Where icon={MapPin} title="Go to shelf" big={shelvesOf(part.bin).join(" or ") || "No shelf recorded"} />
+              <Where icon={MapPin} title="Go to shelf" big={shelvesOf(part.bin).join(" or ") || "No shelf recorded"}>
+                <ShelfMap bin={part.bin} />
+              </Where>
               {practice && <PracticeShelf shelf={part.bin!} boxes={[]} onScan={scan} />}
               <Scanner label="Scan the shelf label" placeholder="or type it, e.g. A1-3" onScan={scan} />
               <Skip onClick={() => go(oldest ? "box" : "amount")}>{part.bin ? "The label is missing" : "I have found it"}</Skip>
@@ -271,7 +283,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string } }
 }
 
 /** The one thing to walk to, readable at arm's length. */
-function Where({ icon: Icon, title, big, small }: { icon: React.ElementType; title: string; big: string; small?: string }) {
+function Where({ icon: Icon, title, big, small, children }: { icon: React.ElementType; title: string; big: string; small?: string; children?: React.ReactNode }) {
   return (
     <div className="mb-5 rounded-2xl bg-primary/8 px-5 py-6 text-center">
       <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-muted-foreground">
@@ -279,6 +291,7 @@ function Where({ icon: Icon, title, big, small }: { icon: React.ElementType; tit
       </p>
       <p className={cn("mt-1 font-bold tracking-tight tabular-nums", big.length > 10 ? "text-3xl" : "text-5xl")}>{big}</p>
       {small && <p className="mt-2 text-sm text-muted-foreground">{small}</p>}
+      {children}
     </div>
   );
 }
