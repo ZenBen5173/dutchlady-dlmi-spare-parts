@@ -155,7 +155,8 @@ export function SheenRing({
             transition={{ duration: 0.4, delay: 0.25 + i * 0.07, ease: EASE.expressive }}
             onPointerEnter={() => setActive(i)}
             onPointerLeave={() => setActive(null)}
-            className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors", active === i && "bg-muted")}
+            onClick={onPick && (() => onPick(i))}
+            className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors", active === i && "bg-muted", onPick && "cursor-pointer")}
           >
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.tint }} />
             <span className="flex-1 truncate text-muted-foreground">{s.label}</span>

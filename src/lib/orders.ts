@@ -49,7 +49,7 @@ export const ORDER_LABEL: Record<OrderStatus, string> = {
 export const ORDER_STYLE: Record<OrderStatus, string> = {
   quotation: "bg-amber-100 text-amber-800 ring-amber-200",
   ordered: "bg-sky-100 text-sky-800 ring-sky-200",
-  arrived: "bg-violet-100 text-violet-800 ring-violet-200",
+  arrived: "bg-emerald-100 text-emerald-800 ring-emerald-200",
   shelved: "bg-emerald-100 text-emerald-800 ring-emerald-200",
   cancelled: "bg-slate-100 text-slate-600 ring-slate-200",
 };
