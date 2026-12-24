@@ -22,6 +22,8 @@ import {
   Settings,
   ShieldCheck,
   BrainCircuit,
+  HandGrab,
+  QrCode,
 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
@@ -48,11 +50,13 @@ const ModelIcon = ({ className, ...rest }: React.ComponentProps<typeof BrainCirc
 
 const PAGES: Record<string, Page> = {
   "/home": { label: "Home", icon: House },
+  "/take": { label: "Take a part", icon: HandGrab },
   "/reports": { label: "Reports", icon: BarChart3 },
   "/parts": { label: "Parts", icon: Boxes },
   "/count": { label: "Stock count", icon: ClipboardCheck, roles: ["storekeeper", "admin"] },
   "/history": { label: "History", icon: History },
   "/purchasing/orders": { label: "Restock", icon: ClipboardList },
+  "/labels": { label: "QR labels", icon: QrCode, roles: ["storekeeper", "admin"] },
   "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
   "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
   "/procedures": { label: "Procedures", icon: BookOpen },
@@ -63,14 +67,15 @@ const PAGES: Record<string, Page> = {
 /** The menu, top to bottom. A group with one page left for the signed-in role shows as that page. */
 const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Home", icon: House, hrefs: ["/home"] },
+  { label: "Take a part", icon: HandGrab, hrefs: ["/take"] },
   { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
-  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/purchasing/orders", "/history"] },
+  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/purchasing/orders", "/history", "/labels"] },
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
-const MOBILE_TABS = ["/home", "/parts", "/history", "/purchasing/orders"];
+const MOBILE_TABS = ["/home", "/take", "/parts", "/history", "/purchasing/orders"];
 
 const LOGO = (
   <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
@@ -271,7 +276,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
       </div>
 
       {/* Mobile bottom tabs */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
         {MOBILE_TABS.map((href) => {
           const n = PAGES[href];
           const b = counts[href] ?? 0;
@@ -286,7 +291,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
               )}
             >
               <n.icon className="size-5" />
-              {n.label}
+              {href === "/take" ? "Take" : n.label}
               {b > 0 && (
                 <span className="absolute top-1 right-[calc(50%-18px)] rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
                   {b}

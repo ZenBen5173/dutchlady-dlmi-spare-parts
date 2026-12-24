@@ -1,7 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
-import { Check, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Check, Loader2, Pencil, QrCode, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { PartPicker } from "@/components/orders/NewOrderModal";
 import { Modal, StatusChip, Toast } from "@/components/ui";
@@ -193,7 +194,11 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             <h2 className="section-title">
               Items <span className="text-sm font-normal text-slate-500">({lines.length})</span>
             </h2>
-            {o.status === "arrived" && <span className="text-xs text-slate-500">Put each part in the bin shown</span>}
+            {showArrived && can("storekeeper", "admin") && (
+              <Link href={`/labels?order=${o.id}`} className="btn-secondary">
+                <QrCode className="size-4" /> Print box labels
+              </Link>
+            )}
           </div>
           <DataTable
             columns={itemColumns(editingLines, showArrived, setLine)}
