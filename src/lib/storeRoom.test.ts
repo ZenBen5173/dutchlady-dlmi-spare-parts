@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRoom, leftOn, lookOf, readSpot, spotsOf, statusOn } from "./storeRoom";
+import { buildRoom, lookOf, readSpot, spotsOf } from "./storeRoom";
 
 describe("places on the map", () => {
   it("reads bin codes however they are typed", () => {
@@ -31,19 +31,6 @@ describe("the room", () => {
     expect(at("A1-6").x).toBe(at("A1-1").x);
     expect(at("A1-6").y).toBeLessThan(at("A1-1").y);
     expect(at("A1-2").x).toBeGreaterThan(at("A1-1").x);
-  });
-});
-
-describe("days ahead", () => {
-  const p = { qty_on_hand: 10, qty_unknown: false, threshold: 2, stock_status: "ok" as const };
-  const pace = { daily_rate: 0.5, days_of_cover: 20 };
-  it("goes from in stock to high risk to out", () => {
-    expect([0, 10, 16, 20].map((d) => statusOn(p, pace, d))).toEqual(["ok", "ok", "risk", "out"]);
-    expect(leftOn(p, pace, 15)).toBe(3);
-  });
-  it("leaves parts alone that are not used or not counted", () => {
-    expect(statusOn(p, undefined, 60)).toBe("ok");
-    expect(statusOn({ ...p, qty_unknown: true, stock_status: "unknown" }, pace, 60)).toBe("unknown");
   });
 });
 

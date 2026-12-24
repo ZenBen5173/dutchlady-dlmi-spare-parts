@@ -2,17 +2,16 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useApp } from "@/components/AppProvider";
-import { DaysAhead } from "@/components/store/DaysAhead";
 import type { Looks } from "@/components/store/scene";
 import { BinCard, PartCard, PartList } from "@/components/store/StorePanel";
 import { StoreView } from "@/components/store/StoreView";
-import { usePace } from "@/components/store/usePace";
+import { useDaysLeft } from "@/components/store/useDaysLeft";
 import { PageHeader } from "@/components/ui";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { SearchBox } from "@/components/ui/search-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
-import { buildRoom, lookOf, readSpot, spotsOf, statusOn } from "@/lib/storeRoom";
+import { buildRoom, lookOf, readSpot, spotsOf } from "@/lib/storeRoom";
 import type { Part, StockStatus } from "@/lib/types";
 import { usePartSearch } from "@/lib/usePartSearch";
 import { STATUS_STYLE, cn } from "@/lib/utils";
@@ -23,12 +22,15 @@ type Only = StockStatus | "nowhere" | null;
 
 const SWATCH: Record<StockStatus, string> = { out: "bg-[#ee1c25]", risk: "bg-[#ffb000]", ok: "bg-[#a9d0ef]", unknown: "bg-[#c9ced6]" };
 const ORDER: StockStatus[] = ["out", "risk", "ok", "unknown"];
+const rank = (p: Part) => ORDER.indexOf(p.stock_status);
+const low = (p: Part) => p.stock_status === "out" || p.stock_status === "risk";
+const natural = new Intl.Collator("en", { numeric: true });
 
 function Store() {
   const { machineName } = useApp();
   // `parts` is what the search and its filters let through, `all` is every active part
   const { parts, all, loading, search } = usePartSearch("store");
-  const { pace } = usePace();
+  const days = useDaysLeft();
   const params = useSearchParams();
   const [open, setOpen] = useState<Open>(() => {
     const part = Number(params.get("part"));
@@ -36,7 +38,8 @@ function Store() {
     return part ? { part, from: null } : bin ? { bin: bin.code } : null;
   });
   const [only, setOnly] = useState<Only>(null);
-  const [day, setDay] = useState(0);
+  /** the rack being walked along; it stays while its bins and parts are opened */
+  const [rack, setRack] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLElement>(null);
 
@@ -52,7 +55,14 @@ function Store() {
     if (window.innerWidth < 1024) stage.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, []);
 
-  const status = useCallback((p: Part) => statusOn(p, pace.get(p.id), day), [pace, day]);
+  const walk = useCallback(
+    (name: string | null) => {
+      setRack(name);
+      go(null);
+    },
+    [go],
+  );
+
   const codes = useMemo(() => [...new Set(all.flatMap((p) => spotsOf(p.bin)))].sort().join(), [all]);
   // rebuilt only when the bins themselves change, not at every stock movement
   const room = useMemo(() => buildRoom(codes ? codes.split(",") : []), [codes]);
@@ -64,28 +74,38 @@ function Store() {
   const nowhere = useMemo(() => all.filter((p) => !spotsOf(p.bin).length).length, [all]);
   const count = useMemo(() => {
     const c: Record<StockStatus, number> = { out: 0, risk: 0, ok: 0, unknown: 0 };
-    for (const p of parts) c[status(p)]++;
+    for (const p of parts) c[p.stock_status]++;
     return c;
-  }, [parts, status]);
+  }, [parts]);
 
   const searched = parts.length !== all.length;
   const wanted = useMemo(
-    () => parts.filter((p) => (only === "nowhere" ? !spotsOf(p.bin).length : only ? status(p) === only : searched || status(p) === "out" || status(p) === "risk")),
-    [parts, only, searched, status],
+    () => parts.filter((p) => (only === "nowhere" ? !spotsOf(p.bin).length : only ? p.stock_status === only : searched || low(p))),
+    [parts, only, searched],
   );
+  // how many parts to look at on each rack
+  const perRack = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of wanted) for (const r of new Set(spotsOf(p.bin).map((s) => s[0]))) m.set(r, (m.get(r) ?? 0) + 1);
+    return m;
+  }, [wanted]);
   const listed = useMemo(() => {
-    const lasts = (p: Part) => pace.get(p.id)?.days_of_cover ?? Infinity;
-    const rank = (p: Part) => ORDER.indexOf(status(p));
+    // along a rack: in the order the bins are passed. Otherwise the worst first.
+    if (rack) {
+      const here = (p: Part) => spotsOf(p.bin).filter((s) => s[0] === rack).sort(natural.compare)[0];
+      return wanted.filter(here).sort((a, b) => natural.compare(here(a), here(b)) || a.qty_on_hand - b.qty_on_hand);
+    }
+    const lasts = (p: Part) => days.get(p.id) ?? Infinity;
     return [...wanted].sort((a, b) => rank(a) - rank(b) || (lasts(a) === lasts(b) ? 0 : lasts(a) - lasts(b)) || a.qty_on_hand - b.qty_on_hand);
-  }, [wanted, pace, status]);
+  }, [wanted, days, rack]);
 
   const looks = useMemo<Looks>(() => {
     // bins with nothing that was asked for step back
     const lit = searched || only ? new Set(wanted.flatMap((p) => spotsOf(p.bin))) : null;
     const m: Looks = new Map();
-    inBin.forEach((ps, code) => m.set(code, { ...lookOf(ps.map(status))!, dim: !!lit && !lit.has(code) }));
+    inBin.forEach((ps, code) => m.set(code, { ...lookOf(ps.map((p) => p.stock_status))!, dim: !!lit && !lit.has(code) }));
     return m;
-  }, [inBin, status, searched, only, wanted]);
+  }, [inBin, searched, only, wanted]);
 
   const part = open && "part" in open ? all.find((p) => p.id === open.part) : undefined;
   const partBin = part?.bin ?? null;
@@ -106,11 +126,14 @@ function Store() {
   return (
     <div>
       <PageHeader title="Store room" />
-      <SearchBox {...search} onOpen={(hit) => go({ part: Number(hit.id), from: null })} />
+      <SearchBox {...search} onOpen={(hit) => {
+          setRack(null);
+          go({ part: Number(hit.id), from: null });
+        }} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section ref={stage} className="card flex scroll-mt-20 flex-col overflow-hidden p-0">
-          <StoreView room={room} looks={looks} chosen={chosen} onPick={(bin) => go({ bin })} onOverview={() => go(null)} tagOf={tagOf} className="h-[36svh] min-h-64 lg:h-[56svh]" />
+          <StoreView room={room} looks={looks} chosen={chosen} rack={rack} onPick={(bin) => go({ bin })} onPickRack={walk} onOverview={() => walk(null)} tagOf={tagOf} className="h-[36svh] min-h-64 lg:h-[62svh]" />
           {/* on a phone the open bin follows right under the picture */}
           <div className={cn("grid gap-3 p-4", open && "max-lg:hidden")}>
             <div className="flex flex-wrap items-center gap-2">
@@ -140,14 +163,27 @@ function Store() {
                   <strong>Yellow</strong>: some parts are high risk. Darker means more of them.
                 </p>
                 <p>
-                  <strong>Next 60 days</strong>: what happens if nothing is ordered. Only {pace.size} {pace.size === 1 ? "part has" : "parts have"} been used enough to predict.
+                  <strong>Rack buttons</strong>: how many of the listed parts are on that rack.
                 </p>
                 <p>
                   <strong>Racks</strong>: where each rack stands is a guess until we have a floor plan.
                 </p>
               </HelpPopover>
             </div>
-            {pace.size > 0 && <DaysAhead day={day} onDay={setDay} />}
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Racks">
+              <span className="text-sm text-muted-foreground">Rack</span>
+              {room.racks.map(({ name }) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={rack === name}
+                  onClick={() => walk(rack === name ? null : name)}
+                  className={cn("inline-flex h-11 min-w-14 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm transition-colors", rack === name ? "border-primary bg-primary/10" : "border-border hover:bg-muted")}
+                >
+                  <b>{name}</b> <span className="text-muted-foreground tabular-nums">{perRack.get(name) ?? 0}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -159,19 +195,19 @@ function Store() {
               ))}
             </div>
           ) : openBin ? (
-            <BinCard code={openBin} parts={[...(inBin.get(openBin) ?? [])].sort((a, b) => ORDER.indexOf(status(a)) - ORDER.indexOf(status(b)))} pace={pace} day={day} onOpen={(p) => go({ part: p.id, from: openBin })} onBack={() => go(null)} />
+            <BinCard code={openBin} parts={[...(inBin.get(openBin) ?? [])].sort((a, b) => rank(a) - rank(b))} days={days} onOpen={(p) => go({ part: p.id, from: openBin })} onBack={() => go(null)} />
           ) : part ? (
-            <PartCard part={part} backTo={from} onBin={(bin) => go({ bin })} onBack={() => go(from ? { bin: from } : null)} machine={part.machine_id ? machineName(part.machine_id) : null} pace={pace} day={day} />
+            <PartCard part={part} backTo={from} onBin={(bin) => go({ bin })} onBack={() => go(from ? { bin: from } : null)} machine={part.machine_id ? machineName(part.machine_id) : null} days={days} />
           ) : (
             <>
               <h2 className="mb-2 flex items-baseline justify-between gap-3">
-                <span className="section-title">{only === "nowhere" ? "Not on the map" : only ? STATUS_STYLE[only].label : searched ? "Found" : "Check first"}</span>
+                <span className="section-title">{rack && `Rack ${rack} · `}{only === "nowhere" ? "Not on the map" : only ? STATUS_STYLE[only].label : searched ? "Found" : "Check first"}</span>
                 <span className="text-sm font-normal text-muted-foreground tabular-nums">
                   {listed.length.toLocaleString("en")} {listed.length === 1 ? "part" : "parts"}
                 </span>
               </h2>
-              {listed.length ? <PartList parts={listed} pace={pace} day={day} onOpen={(p) => go({ part: p.id, from: null })} /> : <p className="text-sm text-muted-foreground">{searched ? "No part found." : "Nothing here."}</p>}
-              {nowhere > 0 && (
+              {listed.length ? <PartList parts={listed} days={days} onOpen={(p) => go({ part: p.id, from: null })} /> : <p className="text-sm text-muted-foreground">{searched ? "No part found." : "Nothing here."}</p>}
+              {nowhere > 0 && !rack && (
                 <button type="button" className="mt-3 min-h-11 text-sm font-medium text-brand-600 hover:underline" onClick={() => setOnly(only === "nowhere" ? null : "nowhere")}>
                   {only === "nowhere" ? "Back to the list" : `${nowhere} ${nowhere === 1 ? "part has" : "parts have"} no bin on the map`}
                 </button>

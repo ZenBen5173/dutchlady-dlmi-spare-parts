@@ -13,29 +13,37 @@ export function StoreView({
   room,
   looks,
   chosen,
+  rack = null,
   onPick,
+  onPickRack,
   onOverview,
   tagOf = (c) => c,
+  bare,
   className,
 }: {
   room: Room;
   looks: Looks;
   /** Bins in focus. The camera flies to the first. */
   chosen: string[];
+  /** A rack to face when no bin is chosen. */
+  rack?: string | null;
   onPick?: (code: string) => void;
+  onPickRack?: (name: string) => void;
   /** "Whole room" was pressed. */
   onOverview?: () => void;
   /** The words above a bin. */
   tagOf?: (code: string) => string;
+  /** Only the picture: no zoom buttons, and nothing at all on a device without 3D. */
+  bare?: boolean;
   className?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const tags = useRef<HTMLDivElement>(null);
   const scene = useRef<StoreScene | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const latest = useRef({ looks, chosen, onPick, tagOf });
+  const latest = useRef({ looks, chosen, rack, onPick, onPickRack, tagOf });
   useEffect(() => {
-    latest.current = { looks, chosen, onPick, tagOf };
+    latest.current = { looks, chosen, rack, onPick, onPickRack, tagOf };
   });
 
   useEffect(() => {
@@ -63,8 +71,8 @@ export function StoreView({
     import("./scene")
       .then(({ createStoreScene }) => {
         if (gone || !host.current) return;
-        s = createStoreScene(host.current, room, { pick: (c) => latest.current.onPick?.(c), hover: () => {}, tag }, { dark: html.classList.contains("dark"), calm: prefersReducedMotion() });
-        s.show(latest.current.looks, latest.current.chosen);
+        s = createStoreScene(host.current, room, { pick: (c) => latest.current.onPick?.(c), pickRack: (r) => latest.current.onPickRack?.(r), tag }, { dark: html.classList.contains("dark"), calm: prefersReducedMotion() });
+        s.show(latest.current.looks, latest.current.chosen, latest.current.rack);
         theme.observe(html, { attributes: true, attributeFilter: ["class"] });
         scene.current = s;
         setState("ready");
@@ -79,16 +87,17 @@ export function StoreView({
   }, [room]);
 
   useEffect(() => {
-    scene.current?.show(looks, chosen);
-  }, [looks, chosen]);
+    scene.current?.show(looks, chosen, rack);
+  }, [looks, chosen, rack]);
 
+  if (bare && state === "failed") return null;
   const button = "grid size-11 place-items-center rounded-lg bg-white text-[#0b2340] shadow-md transition-transform hover:scale-105 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-[#ffc42e]";
   return (
     <div ref={host} role="group" aria-label="3D store room" className={cn("relative overflow-hidden bg-[#0a5cab] dark:bg-[#0a2745]", className)}>
       <div ref={tags} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" />
       {state === "loading" && <Loader2 className="absolute inset-0 m-auto size-8 animate-spin text-white/80" aria-label="Loading the store room" />}
       {state === "failed" && <p className="absolute inset-0 m-auto h-fit px-6 text-center font-medium text-white">This device can&apos;t show 3D. The list still works.</p>}
-      {state === "ready" && (
+      {state === "ready" && !bare && (
         <div className="absolute top-3 right-3 flex gap-1.5 sm:flex-col">
           <button type="button" className={button} aria-label="Zoom in" title="Zoom in" onClick={() => scene.current?.zoom(0.75)}>
             <Plus className="size-5" />

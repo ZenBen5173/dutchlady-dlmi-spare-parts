@@ -1,5 +1,5 @@
 import { shelvesOf } from "./boxes";
-import type { Part, StockStatus } from "./types";
+import type { StockStatus } from "./types";
 
 // The store room as a 3D drawing. A bin code says rack, bay and place: "C2-10" is rack C, bay 2, place 10.
 // Nobody has given us a floor plan, so where the racks stand (two columns, A and B at the back) and how the places
@@ -79,20 +79,6 @@ export function buildRoom(codes: Iterable<string> = []): Room {
     }),
   );
   return { racks, bays, levels, spots, width: rackWidth * 2 + AISLE, depth: (rows - 1) * ROW_GAP };
-}
-
-type Stock = Pick<Part, "qty_on_hand" | "qty_unknown" | "threshold" | "stock_status">;
-export type Pace = { daily_rate: number; days_of_cover: number | null };
-
-/** Pieces left after some days at the usual pace, if nothing is ordered. Never used often enough to know: it stays. */
-export const leftOn = (p: Stock, pace: Pace | undefined, day: number) =>
-  day && pace?.days_of_cover != null ? Math.max(0, Math.ceil(p.qty_on_hand - pace.daily_rate * day - 1e-9)) : p.qty_on_hand;
-
-/** The same rule as the stock_status column (migration 0004), for a day ahead. */
-export function statusOn(p: Stock, pace: Pace | undefined, day: number): StockStatus {
-  if (!day || p.qty_unknown) return p.stock_status;
-  const left = leftOn(p, pace, day);
-  return left <= 0 ? "out" : left <= Math.max(p.threshold, 1) ? "risk" : "ok";
 }
 
 export interface BinLook {

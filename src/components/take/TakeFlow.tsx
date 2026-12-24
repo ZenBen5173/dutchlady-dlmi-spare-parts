@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, Loader2, MapPin, PackageOpen, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Loader2, PackageOpen, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { AmountStep } from "./AmountStep";
 import { FindStep } from "./FindStep";
 import { PracticeShelf } from "./PracticeShelf";
 import { Scanner } from "./Scanner";
-import { ShelfMap } from "@/components/store/ShelfMap";
+import { ShelfMap, loadShelfMap } from "@/components/store/ShelfMap";
 import { useTakeEnv } from "./TakeEnv";
 import { PartImage } from "@/components/ui";
 import { boxRef, isOnShelf, oldestFirst, readScan, shelvesOf, splitTake, type Box, type Take, type TakePart } from "@/lib/boxes";
@@ -88,6 +88,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
   }
 
   // a label read with the phone's own camera opens this page at the right place
+  useEffect(loadShelfMap, []);
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -215,9 +216,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
 
           {step === "shelf" && part && (
             <>
-              <Where icon={MapPin} title="Go to shelf" big={shelvesOf(part.bin).join(" or ") || "No shelf recorded"}>
-                <ShelfMap bin={part.bin} />
-              </Where>
+              <ShelfMap bin={part.bin} />
               {practice && <PracticeShelf shelf={part.bin!} boxes={[]} onScan={scan} />}
               <Scanner label="Scan the shelf label" placeholder="or type it, e.g. A1-3" onScan={scan} />
               <Skip onClick={() => go(oldest ? "box" : "amount")}>{part.bin ? "The label is missing" : "I have found it"}</Skip>
@@ -283,7 +282,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
 }
 
 /** The one thing to walk to, readable at arm's length. */
-function Where({ icon: Icon, title, big, small, children }: { icon: React.ElementType; title: string; big: string; small?: string; children?: React.ReactNode }) {
+function Where({ icon: Icon, title, big, small }: { icon: React.ElementType; title: string; big: string; small?: string }) {
   return (
     <div className="mb-5 rounded-2xl bg-primary/8 px-5 py-6 text-center">
       <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-muted-foreground">
@@ -291,7 +290,6 @@ function Where({ icon: Icon, title, big, small, children }: { icon: React.Elemen
       </p>
       <p className={cn("mt-1 font-bold tracking-tight tabular-nums", big.length > 10 ? "text-3xl" : "text-5xl")}>{big}</p>
       {small && <p className="mt-2 text-sm text-muted-foreground">{small}</p>}
-      {children}
     </div>
   );
 }
