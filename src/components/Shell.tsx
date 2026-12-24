@@ -66,16 +66,15 @@ const PAGES: Record<string, Page> = {
 };
 /** The menu, top to bottom. A group with one page left for the signed-in role shows as that page. */
 const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
-  { label: "Take stock", icon: HandGrab, hrefs: ["/take"] },
   { label: "Home", icon: House, hrefs: ["/home"] },
-  { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
-  { label: "Stock", icon: Boxes, hrefs: ["/parts", "/count", "/purchasing/orders", "/history"] },
+  { label: "Stock", icon: Boxes, hrefs: ["/take", "/parts", "/count", "/purchasing/orders", "/history"] },
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
-  { label: "Help", icon: BookOpen, hrefs: ["/procedures"] },
+  { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
+  { label: "Procedures", icon: BookOpen, hrefs: ["/procedures"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
-const MOBILE_TABS = ["/take", "/home", "/parts", "/history", "/purchasing/orders"];
+const MOBILE_TABS = ["/home", "/take", "/parts", "/purchasing/orders", "/history"];
 
 const LOGO = (
   <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-xs">
