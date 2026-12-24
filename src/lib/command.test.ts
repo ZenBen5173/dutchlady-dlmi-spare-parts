@@ -35,6 +35,9 @@ describe("parseCommand", () => {
     expect(go("show the most used parts")).toBe("/reports");
     expect(go("take me to history")).toBe("/history");
     expect(go("take a stock count")).toBe("/count");
+    expect(go("take stock")).toBe("/take");
+    expect(go("open the store room")).toBe("/store");
+    expect(go("print labels")).toBe("/labels");
   });
   it("filters the parts list", () => {
     expect(p("which parts are out of stock?")).toMatchObject({ kind: "list", href: "/parts?status=out" });

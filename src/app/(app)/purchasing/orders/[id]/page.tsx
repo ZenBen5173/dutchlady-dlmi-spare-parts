@@ -196,7 +196,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             </h2>
             {showArrived && can("storekeeper", "admin") && (
               <Link href={`/labels?order=${o.id}`} className="btn-secondary">
-                <QrCode className="size-4" /> Print box labels
+                <QrCode className="size-4" /> Print labels
               </Link>
             )}
           </div>

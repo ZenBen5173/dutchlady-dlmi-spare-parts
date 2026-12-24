@@ -15,6 +15,9 @@ export type Command =
 
 const PAGES: { href: string; label: string; names: RegExp }[] = [
   { href: "/reports#run-out", label: "Likely to run out next", names: /^(?:(?:what|which)(?: parts?)? )?(?:will |is |are )?(?:likely to |going to )?run(?:s|ning)? out (?:next|soon|first)$/ },
+  { href: "/take", label: "Take stock", names: /^(?:take|get) (?:out )?(?:stock|(?:a |some )?parts?)$/ },
+  { href: "/store", label: "Store room", names: /^(?:3d )?store ?room$/ },
+  { href: "/labels", label: "Print labels", names: /^(?:print )?(?:qr |shelf |box )?labels?$/ },
   { href: "/planning", label: "Planning", names: /^(?:planning|reorder(?: list)?|what (?:should|do) (?:i|we) (?:order|reorder|buy)|what to (?:order|reorder|buy))$/ },
   { href: "/purchasing/orders?show=late", label: "Late deliveries", names: /^(?:late|overdue) (?:orders?|deliver(?:y|ies))$/ },
   { href: "/purchasing/orders", label: "Restock orders", names: /^(?:restock(?: orders?)?|(?:purchase |open )?orders?|purchasing|deliver(?:y|ies)|quotations?)$/ },

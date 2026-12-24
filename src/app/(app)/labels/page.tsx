@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { Labels, type Label } from "@/components/take/Labels";
+import { BackLink } from "@/components/ui/back-link";
 import { Empty } from "@/components/ui";
 import { boxRef, boxUrl, shelfUrl, shelvesOf, type Box } from "@/lib/boxes";
 import { orderRef } from "@/lib/orders";
@@ -81,6 +82,9 @@ function LabelsPageInner() {
 
   return (
     <div>
+      <div className="no-print mb-3">
+        <BackLink fallback={order ? `/purchasing/orders/${order}` : "/parts"} />
+      </div>
       {!order && (
         <div className="no-print mb-4 flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-lg border border-border bg-card p-0.5">

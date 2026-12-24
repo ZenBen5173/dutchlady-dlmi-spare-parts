@@ -117,7 +117,7 @@ export function PartCard({
       <div className="mt-5 grid gap-2">
         {!part.qty_unknown && part.qty_on_hand > 0 && (
           <Link href={`/take?part=${part.id}`} className="btn-primary h-11">
-            <HandGrab className="size-4" /> Take this part
+            <HandGrab className="size-4" /> Take stock
           </Link>
         )}
         <Link href={`/parts/${part.id}`} className="btn-secondary h-11">

@@ -6,6 +6,7 @@ import type { Looks } from "@/components/store/scene";
 import { BinCard, PartCard, PartList } from "@/components/store/StorePanel";
 import { StoreView } from "@/components/store/StoreView";
 import { useDaysLeft } from "@/components/store/useDaysLeft";
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { SearchBox } from "@/components/ui/search-bar";
@@ -125,6 +126,7 @@ function Store() {
 
   return (
     <div>
+      <BackLink fallback="/parts" />
       <PageHeader title="Store room" />
       <SearchBox {...search} onOpen={(hit) => {
           setRack(null);

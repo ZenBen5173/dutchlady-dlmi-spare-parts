@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, TriangleAlert } from "lucide-react";
+import { Minus, Plus, QrCode, TriangleAlert, Warehouse } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MovementModal } from "@/components/MovementModal";
 import { PageHeader, StatusChip, Toast } from "@/components/ui";
@@ -26,7 +26,7 @@ type RiskRow = { risk_level: PartRisk["risk_level"]; events: number; last_out: s
 
 export default function PartsPage() {
   const router = useRouter();
-  const { machineName, stationName } = useApp();
+  const { machineName, stationName, can } = useApp();
   const { parts, loading, photos, partOf, search } = usePartSearch("parts");
   const [modal, setModal] = useState<{ parts: Part[]; type: "take" | "return" } | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -236,7 +236,21 @@ export default function PartsPage() {
 
   return (
     <div>
-      <PageHeader title="Parts" />
+      <PageHeader
+        title="Parts"
+        actions={
+          <>
+            <Link href="/store" className="btn-secondary group max-sm:h-11">
+              <Warehouse className="size-4 transition-transform duration-200 group-hover:scale-110" /> Store room
+            </Link>
+            {can("storekeeper", "admin") && (
+              <Link href="/labels" className="btn-secondary group max-sm:h-11">
+                <QrCode className="size-4 transition-transform duration-200 group-hover:scale-110" /> Print labels
+              </Link>
+            )}
+          </>
+        }
+      />
 
       <div className="mb-5">
         <SearchBox

@@ -21,7 +21,7 @@ const boxFacts = (b: Box, unit: string, several: boolean) =>
   [several && "Oldest", b.received_on ? `arrived ${fmtDate(b.received_on)}` : "old stock", `${b.qty_left} ${unit}`].filter(Boolean).join(" · ");
 
 /**
- * Taking a part, start to finish: find it (photo or search), go to its shelf and scan it, scan the oldest box, say how
+ * Taking stock, start to finish: find it (photo or search), go to its shelf and scan it, scan the oldest box, say how
  * many and why. Nothing is saved before the last button. `start` comes from a label read with the phone's own camera.
  */
 export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; part?: number } }) {
@@ -174,7 +174,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
             <ArrowLeft className="size-5" />
           </button>
         )}
-        <h1 className="page-title">Take a part</h1>
+        <h1 className="page-title">Take stock</h1>
         {busy && step === "find" && <Loader2 className="ml-2 size-5 animate-spin text-muted-foreground" />}
       </div>
 
@@ -271,7 +271,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
                 {taken.left ? `${taken.left} ${part.unit} left.` : "That was the last one."}
               </p>
               <button type="button" className="btn-primary mt-6 h-12 px-6 text-base" onClick={reset} autoFocus>
-                Take another part
+                Take more stock
               </button>
             </div>
           )}

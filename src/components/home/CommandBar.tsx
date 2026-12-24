@@ -22,6 +22,7 @@ type Answer = { text: string; hits: Hit[]; query?: string; /** picking a part fo
 /** The pages only some roles can open (the same rules as the menu). */
 const ROLES: Record<string, Parameters<ReturnType<typeof useApp>["can"]>> = {
   "/count": ["storekeeper", "admin"],
+  "/labels": ["storekeeper", "admin"],
   "/planning": ["storekeeper", "buyer", "admin"],
   "/admin/suppliers": ["buyer", "admin"],
   "/admin/users": ["admin"],
