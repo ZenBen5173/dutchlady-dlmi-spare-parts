@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
+import { DemoToggle } from "./DemoToggle";
 import { NotificationBell } from "./NotificationBell";
 import { PasskeysModal } from "./PasskeysModal";
 import { PhotoField } from "./PhotoField";
@@ -34,6 +35,7 @@ import { QuickLog } from "./QuickLog";
 import { Modal } from "./ui";
 import { PageSearch, SidebarPanel, SidebarToggle, type SidebarEntry } from "./ui/sidebar-3";
 import { ThemeToggle } from "./ui/theme-toggle";
+import { forgetDemo, isDemo, switchDemo } from "@/lib/demo/flag";
 import { SPRING, tween } from "@/lib/motion";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { forgetLastSeen } from "@/lib/lastSeen";
@@ -83,8 +85,11 @@ const LOGO = (
   </span>
 );
 
-export function Shell({ children, initialCollapsed = false }: { children: React.ReactNode; initialCollapsed?: boolean }) {
+export function Shell({ children, initialCollapsed = false, demo: startsInDemo = false }: { children: React.ReactNode; initialCollapsed?: boolean; demo?: boolean }) {
   const { profile, ownRole, viewAs } = useApp();
+  // the cookie draws the first frame; after that only what this tab really uses counts, whatever other tabs switch to
+  const [demo, setDemo] = useState(startsInDemo);
+  useEffect(() => setDemo(isDemo()), []);
   const pathname = usePathname();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
@@ -180,9 +185,20 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
   async function signOut() {
     await supabaseBrowser().auth.signOut();
     forgetLastSeen();
+    if (demo) {
+      // a full page load, so the next person on this device starts with real data
+      forgetDemo();
+      window.location.assign("/login");
+      return;
+    }
     router.replace("/login");
     router.refresh();
   }
+
+  // only admins have the switch, so nobody else can be left in demo mode without a way out
+  useEffect(() => {
+    if (demo && ownRole !== "admin") switchDemo(false);
+  }, [demo, ownRole]);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
@@ -243,7 +259,12 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
-        <header className="no-print sticky top-0 z-30 flex h-15 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur">
+        <header
+          className={cn(
+            "no-print sticky top-0 z-30 flex h-15 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur",
+            demo ? "border-[var(--amber-9)] shadow-[0_1px_0_var(--amber-9)]" : "border-border",
+          )}
+        >
           <button className="rounded-lg p-1.5 hover:bg-slate-100 md:hidden" onClick={() => setMenuOpen(true)} aria-label="Menu">
             <Menu className="size-5" />
           </button>
@@ -253,7 +274,10 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
               <span className="font-display font-semibold tracking-tight">DLMI Spare Parts</span>
             </motion.div>
           )}
-          <div className="font-semibold md:hidden">DLMI Spare Parts</div>
+          {/* the short name leaves room for the switch on a phone */}
+          <div className="font-semibold whitespace-nowrap md:hidden">
+            DLMI<span className="max-sm:hidden"> Spare Parts</span>
+          </div>
           <div className="flex-1" />
           {profile.role !== ownRole && (
             <button
@@ -267,6 +291,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
               <X className="size-4" />
             </button>
           )}
+          {ownRole === "admin" && <DemoToggle key={String(demo)} on={demo} />}
           {/* the audit report is always light */}
           {pathname !== "/history/print" && <ThemeToggle />}
           <NotificationBell count={unread} />

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
+import { isDemo } from "@/lib/demo/flag";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { emptyModel, learn, learnAll, MODEL_VERSION, type ModelMovement, type ModelState } from "@/lib/stockModel";
 
@@ -56,6 +57,8 @@ function set(patch: Partial<ModelSnapshot>) {
 }
 
 function save(m: ModelState) {
+  // what it learns from sample data must never reach the real model
+  if (isDemo()) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(m));
   } catch {
@@ -64,6 +67,7 @@ function save(m: ModelState) {
 }
 
 function loadSaved(): ModelState | null {
+  if (isDemo()) return null;
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;

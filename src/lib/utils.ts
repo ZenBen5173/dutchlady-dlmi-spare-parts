@@ -1,5 +1,6 @@
 import clsx, { type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { demoName } from "./demo/flag";
 import type { StockStatus } from "./types";
 
 export const cn = (...v: ClassValue[]) => twMerge(clsx(v));
@@ -48,7 +49,7 @@ export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
   const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = filename;
+  a.download = demoName(filename);
   a.click();
   URL.revokeObjectURL(a.href);
 }

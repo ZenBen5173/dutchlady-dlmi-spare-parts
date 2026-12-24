@@ -7,6 +7,7 @@
  * Blob + anchor click.
  */
 
+import { demoName } from "@/lib/demo/flag";
 import type { ColumnDef } from "./types";
 
 /** Coerce any cell value to a CSV-safe string. */
@@ -82,7 +83,7 @@ export function downloadCsv(
   const a = document.createElement("a");
   const date = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `${tableName}-${date}.csv`;
+  a.download = demoName(`${tableName}-${date}.csv`);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -121,7 +122,7 @@ function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = name;
+  a.download = demoName(name);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
