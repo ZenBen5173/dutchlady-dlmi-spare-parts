@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronUp, ChevronDown, ChevronsUpDown, Eye, EyeOff, GripVertical } from "lucide-react";
 import {
@@ -25,6 +25,9 @@ import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide
 import { PropertyMenu, columnIconName } from "./PropertyMenu";
 
 // --- Sort icon ---
+
+/** The heading's own left and right padding, plus the column line. */
+const HEADING_PADDING = 25;
 
 function SortIcon({ column, sort }: { column: ColumnDef; sort: Array<{ key: string; dir: SortDir }> }) {
   const idx = sort.findIndex((s) => s.key === column.key);
@@ -235,6 +238,8 @@ interface ColumnHeaderRowProps {
   frozenFirstColumn?: boolean;
   /** Body container ref so double-click "fit-to-content" can measure cells. */
   bodyRef?: React.RefObject<HTMLElement | null>;
+  /** Told how wide the heading itself is, so its column is never narrower than that. */
+  onHeadingWidth?: (key: string, width: number) => void;
   /** Sprint 5.5 — group-by state + setter. */
   groupBy: string | null;
   setGroupBy: (key: string | null) => void;
@@ -271,6 +276,8 @@ interface SortableColumnHeaderProps {
   setColumnWidth: (key: string, width: number) => void;
   reorderable: boolean;
   bodyRef?: React.RefObject<HTMLElement | null>;
+  /** Told how wide the heading itself is, so its column is never narrower than that. */
+  onHeadingWidth?: (key: string, width: number) => void;
   /** Sprint 4.3 — when true, this header sticks left and gets a darker background. */
   frozen?: boolean;
   /** Sprint 5.5 — group-by support. */
@@ -295,6 +302,7 @@ function SortableColumnHeader({
   setColumnWidth,
   reorderable,
   bodyRef,
+  onHeadingWidth,
   frozen,
   isGroupedBy,
   setGroupBy,
@@ -305,6 +313,17 @@ function SortableColumnHeader({
   onSetIdPrefix,
 }: SortableColumnHeaderProps) {
   const headerRef = useRef<HTMLDivElement | null>(null);
+  // Watched, not measured once: the font arrives late, and a sort or filter mark makes the heading wider.
+  const headingRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const el = headingRef.current;
+    if (!el || !onHeadingWidth) return;
+    const tell = () => el.offsetWidth > 0 && onHeadingWidth(col.key, el.offsetWidth + HEADING_PADDING);
+    tell();
+    const watch = new ResizeObserver(tell);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [col.key, onHeadingWidth]);
   // Drag-reorder hook. Disabled for non-reorderable columns (actions).
   const sortable = useSortable({ id: col.key, disabled: !reorderable });
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = sortable;
@@ -371,6 +390,7 @@ function SortableColumnHeader({
       data-col-key={col.key}
     >
       <div className={cn("flex items-center gap-1", col.align === "center" && "justify-center", col.align === "right" && "justify-end")}>
+        <div ref={headingRef} className="flex w-max shrink-0 items-center gap-1">
         <button
           type="button"
           onClick={() => {
@@ -392,7 +412,7 @@ function SortableColumnHeader({
             name={columnIconName(col) as never}
             size={14}
             trigger="manual"
-            className="opacity-70"
+            className="shrink-0 opacity-70"
           />
           {col.label}
           {filterCount > 1 && (
@@ -413,6 +433,7 @@ function SortableColumnHeader({
             </HelpPopover>
           </span>
         )}
+        </div>
       </div>
 
       {/* Resize handle — drag to resize, double-click to fit-to-content */}
@@ -490,6 +511,7 @@ export function ColumnHeaderRow({
   columnOrder,
   frozenFirstColumn,
   bodyRef,
+  onHeadingWidth,
   groupBy,
   setGroupBy,
   selectionHeader,
@@ -577,6 +599,7 @@ export function ColumnHeaderRow({
                 setColumnWidth={setColumnWidth}
                 reorderable={col.type !== "actions"}
                 bodyRef={bodyRef}
+                onHeadingWidth={onHeadingWidth}
                 frozen={!!frozenFirstColumn && col.key === firstNonActionKey}
                 isGroupedBy={groupBy === col.key}
                 setGroupBy={setGroupBy}

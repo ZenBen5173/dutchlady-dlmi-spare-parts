@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ClipboardList, ChevronLeft, ChevronRight, ChevronDown, ChevronRight as ChevronRightIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -296,8 +296,15 @@ export function DataTable({
   const showSelectionCol = !!bulkActions;
   const SELECTION_COL_WIDTH = 36;
 
-  const fixedWidth = state.orderedColumns.reduce((sum, col) => {
-    return sum + getColWidth(col, state.columnWidths);
+  // A column is never narrower than its own heading, whatever width it was given or dragged to
+  const [headingWidths, setHeadingWidths] = useState<Record<string, number>>({});
+  const onHeadingWidth = useCallback((key: string, width: number) => setHeadingWidths((was) => (was[key] === width ? was : { ...was, [key]: width })), []);
+  const fit = (key: string, width: number) => Math.max(width, headingWidths[key] ?? 0);
+  const columnWidths = Object.fromEntries(Object.entries(state.columnWidths).map(([key, width]) => [key, fit(key, width)]));
+  const fitColumns = state.orderedColumns.map((c) => ({ ...c, width: fit(c.key, getColWidth(c, {})) }));
+
+  const fixedWidth = fitColumns.reduce((sum, col) => {
+    return sum + getColWidth(col, columnWidths);
   }, 40 + (showSelectionCol ? SELECTION_COL_WIDTH : 0)); // 40px for the ··· column
 
   // On a wide screen the room left over goes to the columns that grow, so their text is not cut
@@ -309,11 +316,11 @@ export function DataTable({
     watch.observe(el);
     return () => watch.disconnect();
   }, [state.viewType, asCards]);
-  const growing = state.orderedColumns.filter((c) => c.grow && state.columnWidths[c.key] == null);
+  const growing = fitColumns.filter((c) => c.grow && state.columnWidths[c.key] == null);
   const extra = growing.length ? Math.max(0, Math.floor((boxWidth - fixedWidth) / growing.length)) : 0;
   const shownColumns = extra
-    ? state.orderedColumns.map((c) => (growing.includes(c) ? { ...c, width: getColWidth(c, state.columnWidths) + extra } : c))
-    : state.orderedColumns;
+    ? fitColumns.map((c) => (growing.includes(c) ? { ...c, width: c.width + extra } : c))
+    : fitColumns;
   const totalMinWidth = fixedWidth + extra * growing.length;
 
   // Section J7 polish — per-row checkbox cell.
@@ -354,7 +361,7 @@ export function DataTable({
     <>
       {renderRowCheckbox(rowId(row))}
       {shownColumns.map((col) => {
-        const w = getColWidth(col, state.columnWidths);
+        const w = getColWidth(col, columnWidths);
         const value = row[col.key];
         const isEditable = (col.editable ?? COLUMN_TYPE_REGISTRY[col.type].defaultEditable) && !!onEdit;
         const isFrozen = frozenKey === col.key;
@@ -603,7 +610,8 @@ export function DataTable({
             toggleColumn={state.toggleColumn}
             wrapColumns={state.wrapColumns}
             toggleWrap={state.toggleWrap}
-            columnWidths={state.columnWidths}
+            columnWidths={columnWidths}
+            onHeadingWidth={onHeadingWidth}
             setColumnWidth={state.setColumnWidth}
             setColumnOrder={state.setColumnOrder}
             columnOrder={state.columnOrder}
@@ -626,7 +634,7 @@ export function DataTable({
                     <div className="shrink-0" style={{ width: SELECTION_COL_WIDTH }} />
                   )}
                   {shownColumns.map((col) => {
-                    const w = getColWidth(col, state.columnWidths);
+                    const w = getColWidth(col, columnWidths);
                     return (
                       <div key={col.key} className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0" style={{ width: w }}>
                         <Skeleton className="h-4 w-3/4" />
@@ -757,7 +765,7 @@ export function DataTable({
                 <div className="shrink-0" style={{ width: SELECTION_COL_WIDTH }} />
               )}
               {shownColumns.map((col) => {
-                const w = getColWidth(col, state.columnWidths);
+                const w = getColWidth(col, columnWidths);
                 const isFrozen = frozenKey === col.key;
                 const agg = state.aggregates[col.key];
                 const value = agg ? state.footerValues[col.key] : null;
