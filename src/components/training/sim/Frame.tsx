@@ -250,7 +250,7 @@ export function Frame<S extends Stage>({ sim, guided, intro, onStart, onLeave, o
                 </motion.div>
               )}
             </AnimatePresence>
-            <div className={cn(glass, "mt-2 inline-flex items-center gap-3 rounded-xl px-3 py-2 text-xs", !guided && "mt-0")} aria-label="Safety gear">
+            <div className={cn(glass, "mt-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-xs", !guided && "mt-0")} aria-label="Safety gear">
               <HardHat className="size-4 text-white/80" />
               {(Object.keys(PPE) as Ppe[]).map((p) => (
                 <span key={p} className={cn("flex items-center gap-1 transition-colors", ppe.includes(p) ? "font-semibold text-[#7ee08d]" : "text-white/75")}>
