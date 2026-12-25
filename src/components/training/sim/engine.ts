@@ -81,6 +81,8 @@ export interface World<S extends Stage> {
   guide(at: string | null): void;
   /** The marker was pressed: turn to the thing when it is out of view, otherwise go and use it. */
   follow(): void;
+  /** The mouse turns the head from now on (`true`), or is a cursor again (`false`). A touch screen ignores this. */
+  aim(on: boolean): void;
   /** Takes a piece of safety gear off the wall. */
   wear(item: Ppe): void;
   /** Space the panels cover, so the thing being looked at stays in the free part. */
@@ -99,8 +101,9 @@ export interface On {
 }
 
 /**
- * Opens the store room as a place to walk through. Drag to look, click the floor to walk, click a thing to go to it
- * and use it; W A S D and the arrow keys work too.
+ * Opens the store room as a place to walk through. With a mouse the view follows it, W A S D walk (Shift runs) and a
+ * click uses whatever is under the dot in the middle; Tab, Esc or a close-up gives the cursor back. On a touch screen:
+ * drag to look, tap the floor to walk, tap a thing to go to it and use it.
  */
 export async function openWorld<S extends Stage>(
   host: HTMLElement, tag: HTMLElement, marker: HTMLElement, make: (e: Engine) => S, on: On, opts: { calm: boolean; stop: AbortSignal; room?: RoomOptions },
@@ -134,6 +137,7 @@ export async function openWorld<S extends Stage>(
   let stride = 0;
   let inside = false;
   const keys = new Set<string>();
+  let quick = false;
   let focus: Focus = null;
   /** how quickly the camera follows: slow for a move to a close-up, at once while walking */
   let glide = 1;
@@ -247,6 +251,12 @@ export async function openWorld<S extends Stage>(
     if (f === focus) return;
     const was = focus;
     focus = f;
+    // a close-up is worked with the cursor; stepping back gives the view to the mouse again
+    if (f && locked()) {
+      release();
+      again = true;
+    }
+    if (!f && again) void grab();
     glide = 0;
     aim();
     stage.moved?.(f, was);
@@ -316,18 +326,68 @@ export async function openWorld<S extends Stage>(
   }
 
   // ---- pointer and keys
+  const MOUSE = window.matchMedia("(hover: hover) and (pointer: fine)");
+  /** the mouse should turn the head */
+  let want = false;
+  /** it did so before this close-up */
+  let again = false;
+  const locked = () => document.pointerLockElement === canvas;
+  const grab = async () => {
+    again = false;
+    if (locked()) return true;
+    if (!MOUSE.matches || focus || !canvas.requestPointerLock) return false;
+    want = true;
+    canvas.focus({ preventScroll: true });
+    try {
+      await canvas.requestPointerLock();
+      return true;
+    } catch {
+      // refused, for example just after Esc: the cursor stays, and dragging turns the view
+      return (want = false);
+    }
+  };
+  const release = () => {
+    want = again = false;
+    if (locked()) document.exitPointerLock();
+  };
+  const lockChanged = () => {
+    if (locked() && !want) return document.exitPointerLock();
+    if (!locked()) want = false;
+    drag = null;
+    pointer = null;
+    peek = true;
+    if (locked()) host.dataset.aim = "";
+    else delete host.dataset.aim;
+    wake();
+  };
+  /** The dot: the middle of the part of the room that no panel covers. */
+  const middle = () => {
+    const b = canvas.getBoundingClientRect();
+    return { x: b.left + (b.width - pad.right) / 2, y: b.top + (b.height - pad.bottom) / 2 };
+  };
   let hover: Hit = null;
   let peek = false;
+  /** when the mouse last turned the head, so walking somewhere does not turn it back */
+  let looked = 0;
   let pointer: { x: number; y: number } | null = null;
   let drag: { id: number; x: number; y: number; far: boolean } | null = null;
   const down = (e: PointerEvent) => {
     if (e.button || drag) return;
     sound.start();
     canvas.focus({ preventScroll: true });
-    canvas.setPointerCapture(e.pointerId);
+    if (!locked()) canvas.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: false };
   };
   const move = (e: PointerEvent) => {
+    if (locked()) {
+      // some browsers report one wild jump when the mouse is caught
+      if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400 || (arrive && !route.length)) return;
+      faceTo = arrive ? faceTo : null;
+      looked = performance.now();
+      me.yaw -= e.movementX * 0.0022;
+      me.pitch = Math.min(1.1, Math.max(-1.25, me.pitch - e.movementY * 0.0022));
+      return void wake();
+    }
     pointer = { x: e.clientX, y: e.clientY };
     // the room itself has not changed, so there is nothing to draw again
     if (!drag) return void (peek = true);
@@ -347,11 +407,14 @@ export async function openWorld<S extends Stage>(
   };
   const up = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const tap = !drag.far && e.type === "pointerup";
+    const tap = (!drag.far || locked()) && e.type === "pointerup";
     drag = null;
     wake();
     if (!tap) return;
-    const h = find(e.clientX, e.clientY);
+    const was = locked();
+    const at = was ? middle() : { x: e.clientX, y: e.clientY };
+    const h = find(at.x, at.y);
+    const catching = !was && !focus && e.pointerType === "mouse" ? grab() : null;
     if (h) return open(h.use, h.at);
     if (focus) return;
     // the floor, or the foot of whatever was tapped
@@ -360,15 +423,23 @@ export async function openWorld<S extends Stage>(
     let far = d.y < -0.02 ? -o.y / d.y : 6;
     const hit = new Vector3();
     for (const b of [...racks, ...lows]) if (ray.ray.intersectBox(b, hit)) far = Math.min(far, hit.distanceTo(o));
-    goTo([o.x + d.x * far, o.z + d.z * far], null, null);
+    const spot: Spot2 = [o.x + d.x * far, o.z + d.z * far];
+    // a click that only caught the mouse should not also walk
+    if (catching) void catching.then((ok) => ok || goTo(spot, null, null));
+    else goTo(spot, null, null);
   };
   const leave = () => {
     pointer = null;
     peek = true;
   };
   const WALK: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
-  const typing = (e: KeyboardEvent) => (e.target as HTMLElement | null)?.closest?.("input, textarea, select, button, [contenteditable]");
+  const typing = (e: KeyboardEvent) => (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
   const keyDown = (e: KeyboardEvent) => {
+    quick = e.shiftKey;
+    if (e.code === "Tab" && locked()) {
+      e.preventDefault();
+      return release();
+    }
     if (focus || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
     if (!(e.code in WALK) && e.code !== "ArrowLeft" && e.code !== "ArrowRight") return;
     e.preventDefault();
@@ -378,7 +449,10 @@ export async function openWorld<S extends Stage>(
     arrive = faceTo = null;
     wake();
   };
-  const keyUp = (e: KeyboardEvent) => void keys.delete(e.code);
+  const keyUp = (e: KeyboardEvent) => {
+    quick = e.shiftKey;
+    keys.delete(e.code);
+  };
   const blur = () => keys.clear();
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
@@ -388,6 +462,7 @@ export async function openWorld<S extends Stage>(
   window.addEventListener("keydown", keyDown);
   window.addEventListener("keyup", keyUp);
   window.addEventListener("blur", blur);
+  document.addEventListener("pointerlockchange", lockChanged);
 
   // ---- size
   /** nothing moves: the full picture has been drawn */
@@ -430,7 +505,7 @@ export async function openWorld<S extends Stage>(
     // walking
     let going = false;
     if (!focus) {
-      const speed = 1.75;
+      const speed = quick ? 5 : 3.2;
       if (route.length) {
         going = true;
         let left = speed * dt;
@@ -446,7 +521,7 @@ export async function openWorld<S extends Stage>(
             left = 0;
           }
         }
-        if (route.length && !drag) swing(Math.atan2(-(route[0][0] - me.x), -(route[0][1] - me.z)), -0.12, dt * 4);
+        if (route.length && !drag && now - looked > 700) swing(Math.atan2(-(route[0][0] - me.x), -(route[0][1] - me.z)), -0.12, dt * 4);
       } else if (keys.size) {
         if (keys.has("ArrowLeft")) me.yaw += dt * 1.7;
         if (keys.has("ArrowRight")) me.yaw -= dt * 1.7;
@@ -475,7 +550,7 @@ export async function openWorld<S extends Stage>(
       }
       if (going) {
         const before = Math.floor(stride);
-        stride += (speed * dt) / 0.72;
+        stride += (speed * dt) / 1.15;
         if (Math.floor(stride) !== before) sound.step();
         wake();
       }
@@ -530,7 +605,7 @@ export async function openWorld<S extends Stage>(
     hands.visible = !focus || !!stage.carries?.(focus);
 
     point(going);
-    pin(marker, focus || going ? null : guideAt, true);
+    pin(marker, focus || route.length ? null : guideAt, true);
 
     picture.draw(false);
     if (first) {
@@ -541,11 +616,17 @@ export async function openWorld<S extends Stage>(
   /** The name over whatever the pointer is on. */
   function point(going: boolean) {
     peek = false;
-    if (!drag) {
+    if (locked()) {
+      const m = middle();
+      hover = route.length ? null : find(m.x, m.y);
+    } else if (!drag) {
       hover = pointer && !going ? find(pointer.x, pointer.y) : null;
       canvas.style.cursor = hover ? "pointer" : "grab";
     } else canvas.style.cursor = drag.far ? "grabbing" : "grab";
-    if (hover) tag.textContent = hover.name;
+    if (hover) {
+      tag.textContent = hover.name;
+      host.dataset.hit = "";
+    } else delete host.dataset.hit;
     pin(tag, hover?.at ?? null, false);
   }
   /** Turns the head a bit towards a direction. True once it is there. */
@@ -608,6 +689,7 @@ export async function openWorld<S extends Stage>(
         wake();
       } else open(guideTo, guideAt);
     },
+    aim: (on) => (on ? void grab() : release()),
     wear(item) {
       const o = thingOf(item).object;
       sound.card();
@@ -635,6 +717,8 @@ export async function openWorld<S extends Stage>(
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", blur);
+      document.removeEventListener("pointerlockchange", lockChanged);
+      release();
       stage.dispose?.();
       sound.dispose();
       bag.dispose();
@@ -646,6 +730,6 @@ export async function openWorld<S extends Stage>(
     },
   };
   // for our own screenshot scripts while developing; never in the released app
-  if (process.env.NODE_ENV === "development") Object.assign(window, { sim: { me, world, focus: () => focus, camera, room, stage, picture, find, busy: () => moves.length > 0 || route.length > 0 || !!arrive || glide < 1, use: (id: string) => open(id, id.startsWith("bin:") ? new Vector3(...spotOf(id.slice(4)).at) : focus ? v : new Vector3(...thingOf(id).at)) } });
+  if (process.env.NODE_ENV === "development") Object.assign(window, { sim: { me, locked, world, focus: () => focus, camera, room, stage, picture, find, busy: () => moves.length > 0 || route.length > 0 || !!arrive || glide < 1, use: (id: string) => open(id, id.startsWith("bin:") ? new Vector3(...spotOf(id.slice(4)).at) : focus ? v : new Vector3(...thingOf(id).at)) } });
   return world;
 }

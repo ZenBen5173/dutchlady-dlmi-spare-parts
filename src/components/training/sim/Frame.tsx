@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, Circle, Footprints, HardHat, MousePointerClick, Move, Smartphone, Volume2, VolumeX, X } from "lucide-react";
+import { Check, ChevronDown, Circle, Footprints, HardHat, Mouse, MousePointerClick, Move, Smartphone, Volume2, VolumeX, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { Engine, Focus, Stage, World } from "./engine";
 import type { RoomOptions } from "./room";
@@ -187,6 +187,11 @@ export function Frame<S extends Stage>({ sim, guided, intro, onStart, onLeave, o
   useEffect(() => {
     setPhoneOpen(!wide && guided && phase === "on" && onHandheld);
   }, [wide, guided, phase, onHandheld, step.id]);
+  // the cursor comes back when it is needed: for the handheld, a question or the result
+  const needsCursor = phase !== "on" || leaving || (guided && onHandheld && !focus);
+  useEffect(() => {
+    if (needsCursor) world.current?.aim(false);
+  }, [world, needsCursor, step.id]);
   const back = useRef(() => {});
   back.current = () => {
     if (phoneOpen) setPhoneOpen(false);
@@ -204,11 +209,24 @@ export function Frame<S extends Stage>({ sim, guided, intro, onStart, onLeave, o
     onStart(t);
     sim.setNow(t);
     setPhase("on");
+    world.current?.aim(true);
   };
 
   return (
     <>
-      <div ref={sim.host} className="absolute inset-0">
+      <div ref={sim.host} className="group/r absolute inset-0">
+        {/* the dot to aim with, while the mouse turns the view */}
+        <span aria-hidden className={cn("pointer-events-none absolute z-10 size-2 -translate-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_2px_rgb(0_0_0/0.45)] transition-[opacity,scale] duration-150 group-data-[aim]/r:opacity-100 group-data-[aim]/r:group-data-[hit]/r:scale-[2.2]", wide ? "top-1/2 left-[calc(50%-165px)]" : "top-1/2 left-1/2")} />
+        {phase === "on" && !focus && (
+          <p className={cn(glass, "pointer-events-none absolute bottom-4 z-10 hidden -translate-x-1/2 items-center gap-2 rounded-xl px-3 py-2 text-sm pointer-fine:flex", wide ? "left-[calc(50%-165px)]" : "left-1/2")}>
+            <span className="hidden items-center gap-2 group-data-[aim]/r:flex">
+              <kbd className="rounded-md border border-white/30 bg-white/12 px-1.5 text-xs font-semibold">Tab</kbd> to use the handheld
+            </span>
+            <span className="flex items-center gap-2 group-data-[aim]/r:hidden">
+              <MousePointerClick className="size-4" /> Click the room to look around
+            </span>
+          </p>
+        )}
         <div ref={sim.tag} aria-hidden className="pointer-events-none absolute top-0 left-0 z-10 -mt-12 -ml-10 w-max rounded-lg bg-[#14171b]/90 px-2.5 py-1.5 text-sm font-medium text-white opacity-0 shadow-lg transition-opacity duration-150" />
         <div ref={sim.marker} className="group/m pointer-events-none absolute top-0 left-0 z-10 opacity-0 transition-opacity duration-300">
           <button type="button" aria-label={`Go to: ${step.title}`} onClick={() => world.current?.follow()} className="pointer-events-auto absolute -top-14 -left-5 grid size-11 cursor-pointer animate-bounce place-items-center rounded-full bg-[#3e63dd] text-white shadow-lg ring-4 ring-white/85 group-data-[edge]/m:animate-pulse">
@@ -336,7 +354,9 @@ export function Frame<S extends Stage>({ sim, guided, intro, onStart, onLeave, o
               <h2 className="page-title">{guided ? "Guided run" : "The test"}</h2>
               <p className="mt-1 text-white/85">{guided ? `${intro.guided} The app tells you each step.` : `${intro.test} Nobody tells you what to do, and every mistake counts.`}</p>
               <ul className="mt-5 space-y-3">
-                {([[Move, "Drag to look around"], [Footprints, wide ? "Click the floor to walk, or use W A S D" : "Tap the floor to walk"], [MousePointerClick, `${wide ? "Click" : "Tap"} a thing to go to it and use it`]] as const).map(([Icon, text]) => (
+                {((wide
+                  ? [[Mouse, "Move the mouse to look around"], [Footprints, "W A S D to walk, hold Shift to run"], [MousePointerClick, "Click a thing to go to it and use it"], [Smartphone, "Press Tab to get the cursor for the handheld"]]
+                  : [[Move, "Drag to look around"], [Footprints, "Tap the floor to walk"], [MousePointerClick, "Tap a thing to go to it and use it"]]) as [typeof Move, string][]).map(([Icon, text]) => (
                   <li key={text} className="flex items-center gap-3">
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/12">
                       <Icon className="size-4.5" />
