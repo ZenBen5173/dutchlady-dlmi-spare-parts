@@ -13,7 +13,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "job",
       title: "Why spare parts matter",
-      picture: `${PICTURE}job.jpg`,
+      picture: `${PICTURE}job.webp`,
       alt: "A parts request on a clipboard, marked urgent",
       idea: "A factory earns only while its machines run. Machines wear out, so parts will fail. A spare parts store exists to turn a long stop into a short one.",
       points: [
@@ -27,7 +27,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "safety",
       title: "Safety in a store",
-      picture: `${PICTURE}gear.jpg`,
+      picture: `${PICTURE}gear.webp`,
       alt: "Safety shoes, hi-vis vests and gloves on the wall by the door",
       idea: "Most store accidents are ordinary ones: something falls, something moves, something is sharp. Safety gear works because it is worn every time, not only when the job looks dangerous.",
       points: [
@@ -41,7 +41,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "code",
       title: "How a part code works",
-      picture: `${PICTURE}worn.jpg`,
+      picture: `${PICTURE}worn.webp`,
       alt: "A worn bearing with one digit of its code rubbed away",
       idea: "A part code is a short language. Each group of characters describes one property. If you can read it, you know the part without measuring it, and you can see how two similar parts differ.",
       points: [
@@ -55,7 +55,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "measure",
       title: "Identify a part by measuring",
-      picture: `${PICTURE}outer.jpg`,
+      picture: `${PICTURE}outer.webp`,
       alt: "A digital caliper across the outside of a worn bearing",
       idea: "Labels wear off, but sizes stay. Most standard parts are made to fixed international sizes, so a few good measurements lead you back to the code.",
       points: [
@@ -69,7 +69,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "shelf",
       title: "How a store is organised",
-      picture: `${PICTURE}rack.jpg`,
+      picture: `${PICTURE}rack.webp`,
       alt: "Rack B with blue bins, each with a printed shelf label",
       idea: "Nobody can remember where hundreds of parts are. So a store works like a town: every place has an address, and the system knows what lives at each one.",
       points: [
@@ -83,7 +83,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "box",
       title: "Stock gets old and gets hurt",
-      picture: `${PICTURE}damaged.jpg`,
+      picture: `${PICTURE}damaged.webp`,
       alt: "A box of bearings with a crushed corner and water stains",
       idea: "A part on a shelf looks as if nothing happens to it. But grease dries, rubber hardens and moisture gets in. Good stock keeping means using parts while they are still good.",
       points: [
@@ -97,7 +97,7 @@ export const RIGHT_PART: Topic = {
     {
       id: "record",
       title: "Why every movement is recorded",
-      picture: `${PICTURE}tray.jpg`,
+      picture: `${PICTURE}tray.webp`,
       alt: "The green hand-over tray on the store counter",
       idea: "A stock system can't see the shelf. It only knows what people tell it. Each record keeps the number on the screen equal to the number on the shelf.",
       points: [

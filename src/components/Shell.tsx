@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -18,7 +19,6 @@ import {
   Users,
   X,
   CalendarRange,
-  BookOpen,
   GraduationCap,
   Settings,
   ShieldCheck,
@@ -30,9 +30,6 @@ import { useApp } from "./AppProvider";
 import { MachineAlert } from "./MachineAlert";
 import { NotificationBell } from "./NotificationBell";
 import { DraftOwner, forgetDrafts } from "./gustflow-table/draftStore";
-import { PasskeysModal } from "./PasskeysModal";
-import { PhotoField } from "./PhotoField";
-import { QuickLog } from "./QuickLog";
 import { Modal } from "./ui";
 import { PageSearch, SidebarPanel, SidebarToggle, type SidebarEntry } from "./ui/sidebar-3";
 import { ThemeToggle } from "./ui/theme-toggle";
@@ -44,6 +41,11 @@ import { forgetLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+// not needed to show the page, so they are fetched after it
+const PasskeysModal = dynamic(() => import("./PasskeysModal").then((m) => m.PasskeysModal), { ssr: false });
+const PhotoField = dynamic(() => import("./PhotoField").then((m) => m.PhotoField), { ssr: false });
+const QuickLog = dynamic(() => import("./QuickLog").then((m) => m.QuickLog), { ssr: false });
 
 type Page = { label: string; icon: React.ElementType; roles?: Role[] };
 
@@ -62,8 +64,7 @@ const PAGES: Record<string, Page> = {
   "/purchasing/orders": { label: "Restock", icon: ClipboardList },
   "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
   "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
-  "/training": { label: "Lessons and practice", icon: GraduationCap },
-  "/procedures": { label: "Procedures", icon: BookOpen },
+  "/training": { label: "Training", icon: GraduationCap },
   "/model": { label: "Prediction model", icon: ModelIcon },
   "/admin/users": { label: "Users", icon: Users, roles: ["admin"] },
   "/admin/settings": { label: "Settings", icon: Settings, roles: ["admin"] },
@@ -75,7 +76,7 @@ const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
-  { label: "Training", icon: GraduationCap, hrefs: ["/training", "/procedures"] },
+  { label: "Training", icon: GraduationCap, hrefs: ["/training"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
 const MOBILE_TABS = ["/home", "/take", "/parts", "/purchasing/orders", "/history"];
@@ -299,6 +300,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
           return (
             <Link
               key={href}
+              prefetch
               // unfinished logs open first: that is what the red number on this tab counts
               href={href === "/history" && b > 0 ? "/history?tab=mine" : href}
               className={cn(
@@ -363,7 +365,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
           router.push(href);
         }}
       />
-      <PasskeysModal open={bioOpen} onClose={() => setBioOpen(false)} />
+      {bioOpen && <PasskeysModal open onClose={() => setBioOpen(false)} />}
       <Modal open={photoOpen} onClose={() => setPhotoOpen(false)} title="Profile photo">
         <PhotoField username={profile.username} name={profile.full_name} />
       </Modal>

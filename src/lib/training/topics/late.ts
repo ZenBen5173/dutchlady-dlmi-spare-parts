@@ -9,12 +9,12 @@ export const LATE: Topic = {
   id: "late",
   title: "When a supplier is late",
   about: "A delivery is late. Find out how long the stock lasts and act before a machine stops.",
-  poster: `${PICTURE}line.jpg`,
+  poster: `${PICTURE}line.webp`,
   lessons: [
     {
       id: "stop",
       title: "When a delay becomes a stop",
-      picture: `${PICTURE}stopped.jpg`,
+      picture: `${PICTURE}stopped.webp`,
       alt: "The display above the filling line: stopped, with the money lost so far",
       idea: "Suppliers are late all the time, and usually nothing happens. Stock is there to absorb it. A delay turns into a stop only when the stock ends before the delivery comes.",
       points: [
@@ -28,7 +28,7 @@ export const LATE: Topic = {
     {
       id: "exact",
       title: "Turn news into facts",
-      picture: `${PICTURE}mail.jpg`,
+      picture: `${PICTURE}mail.webp`,
       alt: "An email from a supplier with the part, the order, the promised date and the new date",
       idea: "“It will be a bit late” is a feeling, not information. Before you can decide anything, you need facts that you can calculate with.",
       points: [
@@ -42,7 +42,7 @@ export const LATE: Topic = {
     {
       id: "count",
       title: "Start from the real number",
-      picture: `${PICTURE}box.jpg`,
+      picture: `${PICTURE}box.webp`,
       alt: "An open box with one bearing left in it. Its label says 5",
       idea: "Every plan rests on how much you have. If that number is wrong, a perfect calculation gives a wrong answer. So check it yourself when it matters.",
       points: [
@@ -56,7 +56,7 @@ export const LATE: Topic = {
     {
       id: "lasts",
       title: "How long will it last?",
-      picture: `${PICTURE}planner.jpg`,
+      picture: `${PICTURE}planner.webp`,
       alt: "The wall planner with a red magnet, a blue magnet and red tape on the days between them",
       idea: "Stock can be read as time. If you know how much you have and how fast it is used, you know the day it ends. That is called days of cover.",
       points: [
@@ -70,7 +70,7 @@ export const LATE: Topic = {
     {
       id: "ways",
       title: "Three ways to close a gap",
-      picture: `${PICTURE}phone.jpg`,
+      picture: `${PICTURE}phone.webp`,
       alt: "The desk phone on the counter, with keys for the supplier, maintenance and production",
       idea: "A shortage is a gap between supply and need. So there are only three things you can do: bring supply forward, push need back, or accept the gap because it is not really there.",
       points: [
@@ -84,7 +84,7 @@ export const LATE: Topic = {
     {
       id: "same",
       title: "Solutions that only look like solutions",
-      picture: `${PICTURE}twin.jpg`,
+      picture: `${PICTURE}twin.webp`,
       alt: "Two bins side by side: B2-2 with 6204-2RS and B2-3 with 6204-ZZ",
       idea: "Under pressure a quick answer feels good. Test it with one question: does this remove the problem, or does it move it somewhere else?",
       points: [
@@ -98,7 +98,7 @@ export const LATE: Topic = {
     {
       id: "tell",
       title: "Communicate, record, follow up",
-      picture: `${PICTURE}done.jpg`,
+      picture: `${PICTURE}done.webp`,
       alt: "The display after the delivery came in time: what was spent, and what a stop would have cost",
       idea: "A shortage is a shared problem. People can only help with what they know, and they can help most when there is still time.",
       points: [

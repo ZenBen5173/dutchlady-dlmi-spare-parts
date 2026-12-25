@@ -9,12 +9,12 @@ export const WARNING: Topic = {
   id: "warning",
   title: "Act on a machine warning",
   about: "A machine uses more parts than normal. Find out why, tell the right people and keep good stock.",
-  poster: `${PICTURE}bench.jpg`,
+  poster: `${PICTURE}bench.webp`,
   lessons: [
     {
       id: "warning",
       title: "What a warning can and can't tell you",
-      picture: `${PICTURE}tray.jpg`,
+      picture: `${PICTURE}tray.webp`,
       alt: "A blue tray on the workbench with five old bearings, each with a tag that says how long it ran",
       idea: "Every machine uses parts at its own steady pace. A change in that pace is often the first sign of trouble, long before anybody hears or sees it. That is what a warning looks for.",
       points: [
@@ -28,7 +28,7 @@ export const WARNING: Topic = {
     {
       id: "record",
       title: "Doubt the data first",
-      picture: `${PICTURE}bin.jpg`,
+      picture: `${PICTURE}bin.webp`,
       alt: "An open bin with three boxes, each label showing the number of pieces and the batch",
       idea: "A warning is made from records, and records are made by people. Before you look for a fault in a machine, make sure that the event really happened.",
       points: [
@@ -42,7 +42,7 @@ export const WARNING: Topic = {
     {
       id: "burnt",
       title: "Reading damage: water and heat",
-      picture: `${PICTURE}rust-heat.jpg`,
+      picture: `${PICTURE}rust-heat.webp`,
       alt: "Left: a bearing full of brown rust. Right: a bearing with blue and purple steel and black, dry grease",
       idea: "A failed part carries the story of its failure. Colour is the easiest thing to read, because water and heat each change steel and grease in their own way.",
       points: [
@@ -56,7 +56,7 @@ export const WARNING: Topic = {
     {
       id: "dents",
       title: "Reading damage: force and normal wear",
-      picture: `${PICTURE}dents-even.jpg`,
+      picture: `${PICTURE}dents-even.webp`,
       alt: "Left: a bearing with bright dents and a crack in its outer ring. Right: a clean bearing with golden grease",
       idea: "Not every early failure starts while the machine runs. Some parts are damaged on the day they are fitted. And some old parts are not damaged at all: they simply did their work.",
       points: [
@@ -70,7 +70,7 @@ export const WARNING: Topic = {
     {
       id: "batch",
       title: "Is it the part or the place?",
-      picture: `${PICTURE}batch.jpg`,
+      picture: `${PICTURE}batch.webp`,
       alt: "Left: a seal with the name PRECISON, one letter missing. Right: used boxes with their batch numbers",
       idea: "When parts fail early there are two suspects: the parts themselves, or the machine they work in. A batch number separates the two, because it tells you which parts were made together.",
       points: [
@@ -84,7 +84,7 @@ export const WARNING: Topic = {
     {
       id: "tell",
       title: "Report so that others can act",
-      picture: `${PICTURE}keep.jpg`,
+      picture: `${PICTURE}keep.webp`,
       alt: "The tray of old bearings with a green and white tag that says keep, do not throw away",
       idea: "You see one side of the problem, and others see the rest. A good report gives them your facts without your guesses mixed in, and keeps the proof for them.",
       points: [
@@ -98,7 +98,7 @@ export const WARNING: Topic = {
     {
       id: "hold",
       title: "Contain the problem",
-      picture: `${PICTURE}hold.jpg`,
+      picture: `${PICTURE}hold.webp`,
       alt: "The hold shelf with two boxes that carry a red on hold tag",
       idea: "Finding a bad batch does not stop it. As long as the parts can be reached, someone will use them. Containing means: bad stock can't be used, and good stock still can.",
       points: [

@@ -1,15 +1,17 @@
 "use client";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Award, Check, Lightbulb, Timer } from "lucide-react";
+import Link from "next/link";
+import { Award, Check, FileText, Lightbulb, Timer } from "lucide-react";
 import { motion } from "motion/react";
 import dynamic from "next/dynamic";
-import { STEPS } from "./Course";
+import { STEPS } from "./StoreModel";
 import { Learn } from "./Learn";
 import { BackLink } from "@/components/ui/back-link";
 import type { Topic } from "@/lib/training/course";
 import type { SimProps } from "./sim/Frame";
 import { clock } from "@/lib/training/sim";
+import { slugOf, sopsOf } from "@/lib/training/sop";
 import { stepsOf, useProgress, type StepId } from "@/lib/training/progress";
 import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,13 @@ export function TopicView({ topic, base, who }: { topic: Topic; base: string; wh
             <Award className="size-4" /> Passed
           </motion.span>
         )}
+        <span className="ml-auto flex gap-2">
+          {sopsOf(topic.id).map((doc) => (
+            <Link key={doc} href={`${base}/procedures/${slugOf(doc)}`} title="The written procedure" className="group flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 tabular-nums transition-colors hover:border-primary">
+              <FileText className="size-4 text-muted-foreground transition-transform duration-200 group-hover:-rotate-6" /> {doc}
+            </Link>
+          ))}
+        </span>
       </div>
 
       <nav aria-label="Parts of this topic" className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
@@ -96,7 +105,7 @@ export function TopicView({ topic, base, who }: { topic: Topic; base: string; wh
         <div>
           <div className="card overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={topic.poster ?? "/training/store.jpg"} alt="The 3D store room" className="aspect-[16/9] w-full object-cover sm:aspect-[21/9]" />
+            <img src={topic.poster ?? "/training/store.webp"} decoding="async" alt="The 3D store room" className="aspect-[16/9] w-full object-cover sm:aspect-[21/9]" />
             <div className="grid gap-3 p-5 sm:grid-cols-2">
               <Choice icon={Lightbulb} title="Guided run" text="The app shows you each step. Do this first." first={!d.sim.guided} onClick={() => setPlaying("guided")} />
               <Choice icon={Timer} title="The test" text="No help, and a different job each time. 80 to pass." first={d.sim.guided} onClick={() => setPlaying("test")} />

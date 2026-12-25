@@ -88,6 +88,7 @@ function Menu({ entries, isActive, onNavigate }: { entries: SidebarEntry[]; isAc
     return (
       <Link
         href={p.href}
+        prefetch
         data-row
         onClick={onNavigate}
         aria-current={on ? "page" : undefined}

@@ -49,7 +49,7 @@ export function Learn({ topic, read, first, onRead, onQuiz }: { topic: Topic; re
         <AnimatePresence mode="wait" initial={false} custom={way}>
           <motion.article key={l.id} initial={{ opacity: 0, x: 26 * way }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 * way, transition: { duration: 0.12 } }} transition={tween("base")} className="card overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={l.picture} alt={l.alt} className="aspect-[16/9] w-full bg-muted object-cover" />
+            <img src={l.picture} decoding="async" alt={l.alt} className="aspect-[16/9] w-full bg-muted object-cover" />
             <div className="p-5 sm:p-6">
               <p className="text-xs text-muted-foreground md:hidden">
                 Lesson {i + 1} of {topic.lessons.length}

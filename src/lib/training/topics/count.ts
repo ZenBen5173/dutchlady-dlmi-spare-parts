@@ -9,12 +9,12 @@ export const COUNT: Topic = {
   id: "count",
   title: "Count the stock",
   about: "Count what is really there and explain every difference.",
-  poster: `${PICTURE}order.jpg`,
+  poster: `${PICTURE}order.webp`,
   lessons: [
     {
       id: "why",
       title: "Why stock numbers drift",
-      picture: `${PICTURE}bin.jpg`,
+      picture: `${PICTURE}bin.webp`,
       alt: "An open bin with two boxes of bearings and loose cartons beside them",
       idea: "A stock number is a memory of many small events. If one event is missed, the number is wrong, and it stays wrong. Counting is how a store corrects its memory.",
       points: [
@@ -28,7 +28,7 @@ export const COUNT: Topic = {
     {
       id: "start",
       title: "What makes a count fair",
-      picture: `${PICTURE}task.jpg`,
+      picture: `${PICTURE}task.webp`,
       alt: "A stock count task on a clipboard, with five bins to count",
       idea: "A count is a measurement. Like any measurement it needs fixed conditions: nothing may change while you measure, and you must not know the answer you are hoping for.",
       points: [
@@ -42,7 +42,7 @@ export const COUNT: Topic = {
     {
       id: "order",
       title: "Work in a fixed order",
-      picture: `${PICTURE}order.jpg`,
+      picture: `${PICTURE}order.webp`,
       alt: "Rack B with a green tag on each bin that is counted. The next bin has none yet",
       idea: "Counting is simple, but doing it a hundred times without a mistake is not. A fixed order takes the thinking out, so your attention stays on the parts.",
       points: [
@@ -56,7 +56,7 @@ export const COUNT: Topic = {
     {
       id: "boxes",
       title: "Count what is there, not what is written",
-      picture: `${PICTURE}open.jpg`,
+      picture: `${PICTURE}open.webp`,
       alt: "An opened box of bearings with some of the cartons missing",
       idea: "A label describes the past: what a box held when it was packed. A count describes the present. The skill is to know when the past can still be trusted.",
       points: [
@@ -70,7 +70,7 @@ export const COUNT: Topic = {
     {
       id: "belong",
       title: "What counts as stock",
-      picture: `${PICTURE}wrong.jpg`,
+      picture: `${PICTURE}wrong.webp`,
       alt: "Two boxes in one bin with different bearing codes on their labels",
       idea: "Stock is not everything in the bin. It is every part that is the right one and ready to be used. The rest is there, but it must not be in the number.",
       points: [
@@ -84,7 +84,7 @@ export const COUNT: Topic = {
     {
       id: "again",
       title: "Differences are information",
-      picture: `${PICTURE}slip.jpg`,
+      picture: `${PICTURE}slip.webp`,
       alt: "A handwritten slip from the bin: some pieces were taken and not recorded",
       idea: "When a count and the system disagree, one of them is wrong. First make sure it is not the count. Then find out what happened, because the cause will happen again if nobody finds it.",
       points: [
@@ -98,7 +98,7 @@ export const COUNT: Topic = {
     {
       id: "honest",
       title: "An honest number",
-      picture: `${PICTURE}done.jpg`,
+      picture: `${PICTURE}done.webp`,
       alt: "Five counted bins in rack B, each with a green tag",
       idea: "A count has value only if people can believe it. The most dangerous number is not a wrong one. It is one that was made to look right.",
       points: [

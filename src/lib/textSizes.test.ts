@@ -4,8 +4,8 @@ import { expect, it } from "vitest";
 
 /** The app's text sizes, explained in globals.css. Anything else makes one page look different from the next. */
 const ALLOWED = new Set(["xs", "sm", "base", "lg", "2xl", "4xl"]);
-/** The phone size of a page title, and the big faded step number behind the Procedures tower. */
-const EXCEPTIONS = [/@apply text-xl font-semibold tracking-tight md:text-2xl/, /text-7xl leading-none .*md:text-8xl/];
+/** The phone size of a page title. */
+const EXCEPTIONS = [/@apply text-xl font-semibold tracking-tight md:text-2xl/];
 
 it("uses only the app's own text sizes", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.(tsx|css)$/.test(f));

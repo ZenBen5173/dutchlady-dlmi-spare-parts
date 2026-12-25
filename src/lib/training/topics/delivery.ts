@@ -9,12 +9,12 @@ export const DELIVERY: Topic = {
   id: "delivery",
   title: "Receive a delivery",
   about: "Check it against the order, spot damage and put it on the right shelf.",
-  poster: `${PICTURE}pallet.jpg`,
+  poster: `${PICTURE}pallet.webp`,
   lessons: [
     {
       id: "why",
       title: "Why receiving matters",
-      picture: `${PICTURE}pallet.jpg`,
+      picture: `${PICTURE}pallet.webp`,
       alt: "Four cartons on a wooden pallet, just delivered",
       idea: "Receiving is the door between a supplier's world and yours. Whatever passes it without a check becomes your stock, and your problem.",
       points: [
@@ -28,7 +28,7 @@ export const DELIVERY: Topic = {
     {
       id: "papers",
       title: "Three papers, three different claims",
-      picture: `${PICTURE}papers.jpg`,
+      picture: `${PICTURE}papers.webp`,
       alt: "A delivery note on a clipboard next to our own purchase order",
       idea: "Buying leaves a trail of papers. Each one is a statement by somebody. Checking a delivery means comparing the statements with each other, and then with what is really there.",
       points: [
@@ -42,7 +42,7 @@ export const DELIVERY: Topic = {
     {
       id: "outside",
       title: "What a signature means",
-      picture: `${PICTURE}crushed.jpg`,
+      picture: `${PICTURE}crushed.webp`,
       alt: "The back of a carton with a crushed corner and water stains",
       idea: "A signature on a delivery note moves responsibility from the carrier to you. Without remarks it says: everything arrived, and it looked fine.",
       points: [
@@ -56,7 +56,7 @@ export const DELIVERY: Topic = {
     {
       id: "open",
       title: "Count and compare",
-      picture: `${PICTURE}open.jpg`,
+      picture: `${PICTURE}open.webp`,
       alt: "An open carton on the workbench with small bearing packets on brown paper",
       idea: "The outside tells you how the goods travelled. Only the inside tells you what they are. Three things can differ from the order: the kind, the number and the condition.",
       points: [
@@ -70,7 +70,7 @@ export const DELIVERY: Topic = {
     {
       id: "problems",
       title: "When something is not right",
-      picture: `${PICTURE}cage.jpg`,
+      picture: `${PICTURE}cage.webp`,
       alt: "A red wire cage with the sign On hold, do not use",
       idea: "A delivery that does not match is normal, not a disaster. What matters is that the difference is written down and the doubtful parts can't be used by mistake.",
       points: [
@@ -84,7 +84,7 @@ export const DELIVERY: Topic = {
     {
       id: "label",
       title: "A label is the memory of a box",
-      picture: `${PICTURE}labels.jpg`,
+      picture: `${PICTURE}labels.webp`,
       alt: "A small label printer with three printed box labels coming out",
       idea: "Once a box is closed, nobody can see what is in it. From then on everybody trusts the label, so a wrong label is worse than none.",
       points: [
@@ -98,7 +98,7 @@ export const DELIVERY: Topic = {
     {
       id: "shelve",
       title: "Putting stock away",
-      picture: `${PICTURE}bin.jpg`,
+      picture: `${PICTURE}bin.webp`,
       alt: "An open bin with two older boxes in front and the new box behind them",
       idea: "People take what is easiest to reach. So the way you fill a shelf decides which part is used first. A good system makes the right choice the easy one.",
       points: [
