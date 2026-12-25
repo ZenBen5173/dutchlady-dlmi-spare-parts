@@ -1,8 +1,9 @@
 import { BoxGeometry, BufferAttribute, CatmullRomCurve3, CylinderGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type BufferGeometry, type Material } from "three";
 import qrcode from "qrcode-generator";
-import { Bag, Batch, box, canvas, bars, join, moved, plate, texture, turned, type Ink, type Vec } from "./kit";
+import { Bag, Batch, box, box as rounded, canvas, bars, join, moved, plate, texture, turned, type Ink, type Vec } from "./kit";
 import type { Paint } from "./paint";
 import type { Bearing, StockBox } from "@/lib/training/pick";
+import { seeded } from "@/lib/training/sim";
 import { fmtDate } from "@/lib/utils";
 
 const MM = 0.001;
@@ -207,7 +208,7 @@ export const BOX = { w: 0.062, h: 0.056, d: 0.118 };
 /** One delivery box of bearings with its label on top. A damaged one is crushed at a corner, wet and torn open. */
 export function stockBoxModel(bag: Bag, paint: Paint, b: StockBox) {
   const { w, h, d } = BOX;
-  const geo = new BoxGeometry(w, h, d, 14, 12, 22);
+  const geo = b.damaged ? new BoxGeometry(w, h, d, 14, 12, 22) : new BoxGeometry(w, h, d);
   if (b.damaged) {
     const p = geo.getAttribute("position");
     const v = new Vector3();
@@ -293,11 +294,13 @@ export function stockBoxModel(bag: Bag, paint: Paint, b: StockBox) {
 
 /** The open-front storage bin every part lies in: thin walls, a sloped side, a rolled rim and a stacking lip. */
 export const BIN = { w: 0.208, h: 0.165, d: 0.38, lip: 0.082 };
-export function binShape() {
+/** `simple` is the same bin without its rounded edges, for the shelves further away. */
+export function binShape(simple = false) {
+  const box = simple ? (w: number, h: number, d: number) => new BoxGeometry(w, h, d) : rounded;
   const { w, h, d, lip } = BIN;
   const t = 0.0035;
   const side: [number, number][] = [[-d / 2, 0], [d / 2 - 0.012, 0], [d / 2, 0.01], [d / 2, lip], [d / 2 - 0.05, lip], [d / 2 - 0.13, h], [-d / 2, h]];
-  const wall = plate(side, t, [], 0.0006);
+  const wall = plate(side, t, [], simple ? 0 : 0.0006);
   // the outline is drawn as depth x height; turn it so depth runs along z
   const turn: Vec = [0, -Math.PI / 2, 0];
   const list: BufferGeometry[] = [
@@ -318,7 +321,8 @@ export function binShape() {
 }
 
 /** What lies in the other bins, one joined shape for each kind of stock. */
-export function fillShapes(r: () => number) {
+export function fillShapes(seed: number, simple = false) {
+  const r = seeded(seed);
   const heap = (n: number, make: () => BufferGeometry, layer: number) => {
     const out: BufferGeometry[] = [];
     for (let i = 0; i < n; i++) {
@@ -327,14 +331,14 @@ export function fillShapes(r: () => number) {
     }
     return join(out);
   };
-  const bolt = join([moved(new CylinderGeometry(0.0075, 0.0075, 0.006, 6), [0, 0.022, 0]), moved(new CylinderGeometry(0.0042, 0.0042, 0.042, 10), [0, 0, 0])]);
+  const bolt = join([moved(new CylinderGeometry(0.0075, 0.0075, 0.006, 6, 1, simple), [0, 0.022, 0]), moved(new CylinderGeometry(0.0042, 0.0042, 0.042, simple ? 4 : 10, 1, true), [0, 0, 0])]);
   const packets = join(
     Array.from({ length: 12 }, (_, i) => moved(new BoxGeometry(0.056, 0.048, 0.082), [((i % 3) - 1) * 0.063 + (r() - 0.5) * 0.004, 0.032 + (i > 5 ? 0.049 : 0), (i % 6 < 3 ? -0.09 : 0.0) + (r() - 0.5) * 0.012], [0, (r() - 0.5) * 0.16, 0])),
   );
-  const tubes = join(Array.from({ length: 14 }, (_, i) => moved(new CylinderGeometry(0.0165, 0.0165, 0.25, 20), [((i % 5) - 2) * 0.036 + (i > 4 && i < 9 ? 0.017 : 0), 0.024 + Math.floor(i / 5) * 0.031, (r() - 0.5) * 0.02], [Math.PI / 2, 0, 0])));
+  const tubes = join(Array.from({ length: 14 }, (_, i) => moved(new CylinderGeometry(0.0165, 0.0165, 0.25, simple ? 7 : 20), [((i % 5) - 2) * 0.036 + (i > 4 && i < 9 ? 0.017 : 0), 0.024 + Math.floor(i / 5) * 0.031, (r() - 0.5) * 0.02], [Math.PI / 2, 0, 0])));
   return {
     bolts: heap(58, () => bolt, 5),
-    rings: heap(26, () => new TorusGeometry(0.017 + r() * 0.012, 0.0024, 8, 26).rotateX(1.2 + r() * 0.5) as BufferGeometry, 4),
+    rings: heap(26, () => new TorusGeometry(0.017 + r() * 0.012, 0.0024, simple ? 3 : 8, simple ? 9 : 26).rotateX(1.2 + r() * 0.5) as BufferGeometry, 4),
     packets,
     tubes,
   };

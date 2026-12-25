@@ -4,7 +4,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { seeded } from "@/lib/training/pick";
+import { seeded } from "@/lib/training/sim";
 
 // Tools for building the store room out of code: no downloaded models or pictures, so nothing to licence or wait for.
 

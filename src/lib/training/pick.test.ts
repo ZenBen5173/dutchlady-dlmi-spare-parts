@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { act, BEARINGS, bearing, bestBox, findParts, makeScenario, newRun, nextStep, PASS, result, type Act, type Run, type Scenario } from "./pick";
+import { act, BEARINGS, bearing, bestBox, findParts, makeScenario, newRun, nextStep, result, type Act, type Run, type Scenario } from "./pick";
 import { drawQuiz, QUIZ_LENGTH, TOPICS } from "./course";
-import { seeded } from "./pick";
+import { PASS, seeded } from "./sim";
 
 const run = (s: Scenario, acts: Act[], from: Run = newRun(0)) => acts.reduce((r, a) => act(s, r, a), from);
 const gear: Act[] = [{ do: "wear", item: "shoes" }, { do: "wear", item: "vest" }, { do: "wear", item: "gloves" }];

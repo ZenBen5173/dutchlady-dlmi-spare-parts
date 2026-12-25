@@ -1,6 +1,8 @@
 // The rules of the first simulation: a filler has stopped, and the new storekeeper must hand over the right bearing.
 // Nothing here draws anything, so the rules can be tested without the 3D room.
 
+import { addTo, seeded, verdict, type Mark, type Ppe, type Step } from "./sim";
+
 /** Ball bearings with their real standard sizes in mm: hole x outside x width (ISO 15). */
 export interface Bearing {
   code: string;
@@ -55,17 +57,6 @@ export function findParts(q: string): { list: Bearing[]; machine: string | null 
 }
 export const REASONS = ["Breakdown repair", "Planned maintenance", "Wear replacement"];
 
-/** A small repeatable random, so a run can be drawn again from its number. */
-export function seeded(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** Run 0 is always the guided one. Any other number changes the bearing, the amount, the dates and the machine. */
 export function makeScenario(seed: number): Scenario {
   const r = seeded(seed + 11);
@@ -82,7 +73,6 @@ export function makeScenario(seed: number): Scenario {
   return { code, need: seed === 0 ? 2 : 1 + Math.floor(r() * 3), machine: MACHINES[seed === 0 ? 0 : Math.floor(r() * 3)], job: `WR-${2100 + Math.floor(r() * 800)}`, boxes };
 }
 
-export type Ppe = "shoes" | "vest" | "gloves";
 export type Dim = "bore" | "outer" | "width";
 export interface Run {
   ppe: Ppe[];
@@ -122,20 +112,18 @@ export type Act =
   | { do: "log"; qty: number; machine: string; reason: string }
   | { do: "hand"; now: number };
 
-const add = <T,>(list: T[], x: T) => (list.includes(x) ? list : [...list, x]);
-
 /** What the person did, written down. It never stops a mistake: the marks do that at the end, as real work would. */
 export function act(s: Scenario, r: Run, a: Act): Run {
   if (r.handed) return r;
   switch (a.do) {
     case "wear":
-      return { ...r, ppe: add(r.ppe, a.item) };
+      return { ...r, ppe: addTo(r.ppe, a.item) };
     case "enter":
       return r.ppe.length < 3 ? { ...r, enteredBare: true } : r;
     case "readJob":
       return { ...r, readJob: true };
     case "measure":
-      return { ...r, measured: add(r.measured, a.dim) };
+      return { ...r, measured: addTo(r.measured, a.dim) };
     case "choose":
       return {
         ...r,
@@ -152,7 +140,7 @@ export function act(s: Scenario, r: Run, a: Act): Run {
     }
     case "aside": {
       const box = s.boxes.find((b) => b.id === a.box)!;
-      return { ...r, aside: add(r.aside, a.box), wrongAside: r.wrongAside + (box.damaged ? 0 : 1) };
+      return { ...r, aside: addTo(r.aside, a.box), wrongAside: r.wrongAside + (box.damaged ? 0 : 1) };
     }
     case "take":
       return r.taken || r.aside.includes(a.box) ? r : { ...r, taken: { box: a.box, qty: a.qty } };
@@ -164,18 +152,6 @@ export function act(s: Scenario, r: Run, a: Act): Run {
       return r.taken ? { ...r, handed: true, endedAt: a.now } : r;
   }
 }
-
-export interface Mark {
-  id: string;
-  label: string;
-  points: number;
-  ok: boolean;
-  /** shown when it went wrong: what happened and what to do next time */
-  fix: string;
-  /** failing this fails the whole run, whatever the score */
-  critical?: boolean;
-}
-export const PASS = 80;
 
 /** The box that should be used: the oldest one that is not damaged. */
 export const bestBox = (s: Scenario, code: string) =>
@@ -205,14 +181,11 @@ export function marks(s: Scenario, r: Run): Mark[] {
 }
 
 export function result(s: Scenario, r: Run) {
-  const list = marks(s, r);
-  const score = list.reduce((n, m) => n + (m.ok ? m.points : 0), 0);
-  const failed = list.filter((m) => !m.ok && m.critical);
-  return { list, score, failed, passed: score >= PASS && !failed.length };
+  return verdict(marks(s, r));
 }
 
 /** The next thing to do, for the guided run. `at` is where in the room to look. */
-export function nextStep(s: Scenario, r: Run): { id: string; title: string; hint: string; at: string } {
+export function nextStep(s: Scenario, r: Run): Step {
   const good = r.chosen === s.code;
   const bad = s.boxes.find((b) => b.code === s.code && b.damaged)!;
   if (!r.readJob) return { id: "job", title: "Read the job card", hint: "It is on the counter.", at: "job" };

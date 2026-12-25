@@ -9,12 +9,20 @@ import { Learn } from "./Learn";
 import { Quiz } from "./Quiz";
 import { BackLink } from "@/components/ui/back-link";
 import type { Topic } from "@/lib/training/course";
+import type { SimProps } from "./sim/Frame";
+import { clock } from "@/lib/training/sim";
 import { stepsOf, useProgress, type StepId } from "@/lib/training/progress";
 import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-const Simulation = dynamic(() => import("./sim/Simulation").then((m) => m.Simulation), { ssr: false });
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** Each topic has its own simulation, loaded only when someone starts it. */
+const SIMS: Record<string, React.ComponentType<SimProps>> = {
+  "right-part": dynamic(() => import("./sim/pick/Simulation").then((m) => m.Simulation), { ssr: false }),
+  delivery: dynamic(() => import("./sim/delivery/Simulation").then((m) => m.Simulation), { ssr: false }),
+  count: dynamic(() => import("./sim/count/Simulation").then((m) => m.Simulation), { ssr: false }),
+  late: dynamic(() => import("./sim/late/Simulation").then((m) => m.Simulation), { ssr: false }),
+  warning: dynamic(() => import("./sim/warning/Simulation").then((m) => m.Simulation), { ssr: false }),
+};
 
 /** One topic: learn it, answer questions about it, then do it in the 3D store room. */
 export function TopicView({ topic, base, who }: { topic: Topic; base: string; who: string }) {
@@ -27,6 +35,7 @@ export function TopicView({ topic, base, who }: { topic: Topic; base: string; wh
   const at: StepId = asked && STEPS.some((s) => s.id === asked) ? asked : (next ?? "sim");
   const go = (s: StepId) => router.replace(`${path}?step=${s}`, { scroll: false });
   const [lesson, setLesson] = useState<string>();
+  const Simulation = SIMS[topic.id];
   const [playing, setPlaying] = useState<"guided" | "test" | null>(null);
 
   return (
@@ -86,10 +95,10 @@ export function TopicView({ topic, base, who }: { topic: Topic; base: string; wh
         <div>
           <div className="card overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/training/store.jpg" alt="The 3D store room" className="aspect-[16/9] w-full object-cover sm:aspect-[21/9]" />
+            <img src={topic.poster ?? "/training/store.jpg"} alt="The 3D store room" className="aspect-[16/9] w-full object-cover sm:aspect-[21/9]" />
             <div className="grid gap-3 p-5 sm:grid-cols-2">
               <Choice icon={Lightbulb} title="Guided run" text="The app shows you each step. Do this first." first={!d.sim.guided} onClick={() => setPlaying("guided")} />
-              <Choice icon={Timer} title="The test" text="No help, and a different part each time. 80 to pass." first={d.sim.guided} onClick={() => setPlaying("test")} />
+              <Choice icon={Timer} title="The test" text="No help, and a different job each time. 80 to pass." first={d.sim.guided} onClick={() => setPlaying("test")} />
             </div>
           </div>
           {d.sim.passed && d.sim.seconds !== null && (

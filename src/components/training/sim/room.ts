@@ -1,11 +1,13 @@
 import {
-  BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion,
-  Scene, SphereGeometry, SpotLight, TorusGeometry, Vector3, type BufferGeometry, type Material,
+  BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion,
+  Scene, SphereGeometry, SpotLight, TorusGeometry, Vector3, type Material,
 } from "three";
 import { Bag, Batch, bars, box, canvas, texture, turned, type Vec } from "./kit";
+import { Crowd } from "./crowd";
 import { makePaint } from "./paint";
-import { BIN, BOX, bearingModel, binShape, caliperModel, drawQr, fillShapes, gloveModel, shoeModel, sign, stockBoxModel, vestModel } from "./models";
-import { BEARINGS, bearing, seeded, type Scenario } from "@/lib/training/pick";
+import { BIN, binShape, drawQr, fillShapes, gloveModel, shoeModel, sign, vestModel } from "./models";
+import { BEARINGS } from "@/lib/training/pick";
+import { seeded } from "@/lib/training/sim";
 
 // The store room, in metres. Racks A to F stand as on the app's own map: two columns, five places across, counted from
 // the top row down (see src/lib/storeRoom.ts). Where things stand is our own layout until Dutch Lady gives a floor plan.
@@ -40,7 +42,19 @@ export interface Thing {
 
 const STOCK = ["Hex bolt M8 x 30", "O-ring 40 x 3", "Air fitting 8 mm", "Photo sensor", "Lip seal 25 x 47", "Hex nut M8", "Drive belt 900", "Solenoid valve", "Circlip 47 mm", "Filter element", "Spring 12 x 40", "Cam follower", "Push button", "Proximity switch", "Teflon strip", "Gasket DN40", "Fuse 10 A", "Suction cup"];
 
-export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
+export interface RoomOptions {
+  /** what a shelf label says, for bins that should not have a made-up part */
+  names?: Record<string, string>;
+  /** bins the topic fills itself, so the room leaves them empty */
+  own?: string[];
+  /** leaves out the wrapped pallet by the door, for a topic that needs that floor */
+  noPallet?: boolean;
+}
+/**
+ * The store room every topic plays in: racks, bins and stock, the counter, the workbench, the safety gear and the
+ * trolley with the red bin. A topic adds its own things on top of this in its stage.
+ */
+export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
   const paint = makePaint(bag);
   const r = seeded(77);
   const still = new Batch(bag);
@@ -176,18 +190,19 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   const at4 = new Matrix4();
   const flat = new Quaternion();
   const one = new Vector3(1, 1, 1);
-  const binMesh = new InstancedMesh(bag.keep(binShape()), paint.binBlue, spots.length);
+  const bins = new Crowd(bag, binShape(), binShape(true), paint.binBlue, spots.length);
+  const crowds = [bins];
   const tones = ["#154a8f", "#154a8f", "#154a8f", "#113f7d", "#c8930c", "#7c8389"];
   const setBin = (b: BinSpot, out: number) => {
-    binMesh.setMatrixAt(b.index, at4.makeTranslation(b.at[0], b.at[1], b.at[2] + out));
+    bins.set(b.index, at4.makeTranslation(b.at[0], b.at[1], b.at[2] + out));
     labels.setMatrixAt(b.index, at4.makeTranslation(b.at[0], b.at[1] + BIN.lip / 2 - 0.002, b.at[2] + out + BIN.d / 2 + 0.0012));
-    binMesh.instanceMatrix.needsUpdate = labels.instanceMatrix.needsUpdate = true;
+    labels.instanceMatrix.needsUpdate = true;
   };
   // one picture holds every label; each label shows its own piece of it
   const [cols, cw, ch] = [16, 256, 96];
   const rows = Math.ceil(spots.length / cols);
   const cells = new Float32Array(spots.length * 2);
-  const nameOf = (b: BinSpot) => BEARINGS.find((x) => x.bin === b.code)?.code ?? STOCK[(b.index * 7) % STOCK.length];
+  const nameOf = (b: BinSpot) => o.names?.[b.code] ?? BEARINGS.find((x) => x.bin === b.code)?.code ?? STOCK[(b.index * 7) % STOCK.length];
   const atlas = canvas(cols * cw, rows * ch, (g) => {
     g.textBaseline = "alphabetic";
     spots.forEach((b, i) => {
@@ -214,57 +229,37 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   const labels = new InstancedMesh(labelShape, labelPaint, spots.length);
   spots.forEach((b) => {
     setBin(b, 0);
-    binMesh.setColorAt(b.index, new Color(b.code.startsWith("B2") ? tones[0] : tones[Math.floor(r() * tones.length)]));
+    bins.set(b.index, at4.makeTranslation(...b.at), new Color(b.code.startsWith("B2") ? tones[0] : tones[Math.floor(r() * tones.length)]));
   });
-  binMesh.castShadow = binMesh.receiveShadow = labels.receiveShadow = true;
-  binMesh.frustumCulled = labels.frustumCulled = false;
-  scene.add(binMesh, labels);
+  labels.receiveShadow = true;
+  labels.frustumCulled = false;
+  scene.add(bins.group, labels);
 
-  const mine = new Set(BEARINGS.map((b) => b.bin));
-  const fill = fillShapes(r);
+  const mine = new Set([...BEARINGS.map((b) => b.bin), ...(o.own ?? [])]);
+  const [fill, plain] = [fillShapes(31), fillShapes(31, true)];
   const small = [paint.zinc, paint.rubber, bag.keep(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 })), bag.keep(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }))];
   const [zincPlain, rubberPlain] = [bag.keep(new MeshStandardMaterial({ color: "#c2c7ca", metalness: 0.9, roughness: 0.38 })), bag.keep(new MeshStandardMaterial({ color: "#1a1b1d", roughness: 0.7 }))];
-  const kinds: [BufferGeometry, Material, string[]][] = [
-    [fill.bolts, zincPlain, ["#ffffff", "#e6d9b0"]],
-    [fill.rings, rubberPlain, ["#ffffff"]],
-    [fill.packets, small[2], ["#f1f1ee", "#c9a46f", "#dfe7ef", "#f3d9a0", "#c9a46f"]],
-    [fill.tubes, small[3], ["#3a3f45", "#b9c0c6", "#23588f"]],
+  const kinds: [keyof typeof fill, Material, string[]][] = [
+    ["bolts", zincPlain, ["#ffffff", "#e6d9b0"]],
+    ["rings", rubberPlain, ["#ffffff"]],
+    ["packets", small[2], ["#f1f1ee", "#c9a46f", "#dfe7ef", "#f3d9a0", "#c9a46f"]],
+    ["tubes", small[3], ["#3a3f45", "#b9c0c6", "#23588f"]],
   ];
   const held = kinds.map(() => [] as BinSpot[]);
   spots.forEach((b) => {
     if (mine.has(b.code) || r() < 0.06) return;
     held[Math.floor(r() * kinds.length)].push(b);
   });
-  kinds.forEach(([geo, mat, tint], k) => {
-    const m = new InstancedMesh(bag.keep(geo), mat, held[k].length);
+  kinds.forEach(([kind, mat, tint], k) => {
+    const m = new Crowd(bag, fill[kind], plain[kind], mat, held[k].length);
     held[k].forEach((b, i) => {
       const q = r() < 0.5 ? flat : new Quaternion(0, 1, 0, 0);
-      m.setMatrixAt(i, at4.compose(new Vector3(b.at[0], b.at[1] + 0.004, b.at[2] - 0.015), q, one));
-      m.setColorAt(i, new Color(tint[Math.floor(r() * tint.length)]));
+      m.set(i, at4.compose(new Vector3(b.at[0], b.at[1] + 0.004, b.at[2] - 0.015), q, one), new Color(tint[Math.floor(r() * tint.length)]));
     });
-    m.castShadow = m.receiveShadow = true;
-    m.frustumCulled = false;
-    scene.add(m);
+    crowds.push(m);
+    scene.add(m.group);
   });
-
-  // delivery boxes: three abreast in each bearing bin
-  const boxes = new Map<string, Object3D>();
-  const binGroups = new Map<string, Group>();
-  for (const b of BEARINGS) {
-    const spot = spots.find((x) => x.code === b.bin)!;
-    const g = new Group();
-    g.position.set(...spot.at);
-    s.boxes.filter((x) => x.code === b.code).forEach((x, i) => {
-      const m = stockBoxModel(bag, paint, x);
-      m.position.set((i - 1) * (BOX.w + 0.0035), BOX.h / 2 + 0.008, 0.095 + (i % 2) * 0.006);
-      m.rotation.y = (r() - 0.5) * 0.05;
-      m.name = x.id;
-      g.add(m);
-      boxes.set(x.id, m);
-    });
-    binGroups.set(b.bin, g);
-    scene.add(g);
-  }
+  crowds.forEach((c) => c.refresh());
 
   // big cartons on the bottom and top shelves
   const crate = new InstancedMesh(bag.keep(new BoxGeometry(1, 1, 1)), undefined, cartons.length);
@@ -422,68 +417,6 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   for (const x of [-0.65, 0, 0.65]) still.add(paint.skirting, box(0.006, 0.86, 0.004, 0.001), [kx + x, 0.53, kz + 0.301]);
   walls.push({ x0: kx - 1.35, x1: kx + 1.35, z0: kz - 0.36, z1: kz + 0.36 });
   const top = 1.0;
-  const card = new Group();
-  const cb = new Batch(bag);
-  cb.add(paint.wood, box(0.235, 0.004, 0.325, 0.002)).add(paint.steel, box(0.11, 0.004, 0.032, 0.0015), [0, 0.005, -0.148]).add(paint.steel, new CylinderGeometry(0.006, 0.006, 0.1, 16), [0, 0.011, -0.155], [0, 0, Math.PI / 2]).add(paint.steel, box(0.05, 0.003, 0.028, 0.001), [0, 0.014, -0.168], [0.5, 0, 0]);
-  cb.into(card);
-  const paper = sign(bag, 0.21, 0.29, (g, W, H) => {
-    g.fillStyle = "#fdfdfb";
-    g.fillRect(0, 0, W, H);
-    const x = W * 0.07;
-    g.fillStyle = "#b5161d";
-    g.fillRect(0, 0, W, H * 0.085);
-    g.fillStyle = "#fff";
-    g.font = `800 ${H * 0.036}px ${SANS}`;
-    g.fillText("URGENT · MACHINE STOPPED", x, H * 0.057);
-    g.fillStyle = "#14181c";
-    g.font = `800 ${H * 0.05}px ${SANS}`;
-    g.fillText("Parts request", x, H * 0.155);
-    const row = (label: string, value: string, y: number, hand = true) => {
-      g.fillStyle = "#5a6068";
-      g.font = `600 ${H * 0.022}px ${SANS}`;
-      g.fillText(label, x, H * y);
-      g.fillStyle = hand ? "#1c2f7a" : "#14181c";
-      g.font = hand ? `600 ${H * 0.041}px "Segoe Print", "Bradley Hand", cursive` : `700 ${H * 0.034}px ${SANS}`;
-      g.fillText(value, x, H * (y + 0.047));
-      g.fillStyle = "#c5c9ce";
-      g.fillRect(x, H * (y + 0.062), W * 0.86, 2);
-    };
-    row("Job number", s.job, 0.21, false);
-    row("Machine", s.machine, 0.3);
-    row("What is wrong", "Bearing seized, shaft hot", 0.4);
-    row("Part needed", "Bearing, same as old one", 0.5);
-    row("How many", `${s.need} pcs`, 0.6);
-    row("Note", "Old bearing is on the bench.", 0.7);
-    g.fillStyle = "#1c2f7a";
-    g.font = `600 ${H * 0.04}px "Segoe Print", "Bradley Hand", cursive`;
-    g.fillText("Code is rubbed off!", x, H * 0.815);
-    g.fillStyle = "#5a6068";
-    g.font = `600 ${H * 0.022}px ${SANS}`;
-    g.fillText("Requested by: Maintenance, shift A", x, H * 0.92);
-  }, 4200, { roughness: 0.9 });
-  paper.rotation.x = -Math.PI / 2;
-  paper.position.set(0, 0.0032, 0.008);
-  card.add(paper);
-  add(card, [kx - 0.85, top + 0.002, kz + 0.1], 0.12);
-  things.push({ id: "job", name: "Job card", object: card, at: [kx - 0.85, top, kz + 0.1], stand: [kx - 0.85, kz + 0.95] });
-
-  const tray = new Group();
-  const tb = new Batch(bag);
-  tb.add(paint.green, box(0.44, 0.006, 0.31, 0.002), [0, 0.003, 0]);
-  for (const k of [-1, 1]) tb.add(paint.green, box(0.44, 0.055, 0.006, 0.002), [0, 0.028, k * 0.155], [k * 0.12, 0, 0]).add(paint.green, box(0.006, 0.055, 0.31, 0.002), [k * 0.22, 0.028, 0], [0, 0, -k * 0.12]);
-  tb.into(tray);
-  add(sign(bag, 0.2, 0.034, (g, W, H) => {
-    g.fillStyle = "#fff";
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = "#14181c";
-    g.font = `800 ${H * 0.5}px ${SANS}`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("HAND OVER HERE", W / 2, H * 0.55);
-  }, 3000), [0, 0.031, 0.1645], 0, tray).rotation.x = 0.12;
-  add(tray, [kx + 0.05, top + 0.001, kz + 0.1]);
-  things.push({ id: "tray", name: "Hand-over tray", object: tray, at: [kx + 0.05, top + 0.05, kz + 0.1], stand: [kx + 0.05, kz + 0.95] });
-
   const pc = new Group();
   const p3 = new Batch(bag);
   p3.add(paint.black, box(0.54, 0.325, 0.022, 0.006), [0, 0.32, 0]).add(paint.black, box(0.2, 0.12, 0.03, 0.01), [0, 0.32, -0.022]).add(paint.dark, box(0.035, 0.25, 0.025, 0.006), [0, 0.18, -0.045], [0.1, 0, 0]).add(paint.dark, box(0.24, 0.01, 0.17, 0.004), [0, 0.006, -0.02]);
@@ -491,7 +424,7 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   for (let y = 0; y < 5; y++) for (let x = 0; x < (y === 4 ? 6 : 15); x++) p3.add(paint.dark, box(y === 4 && x === 3 ? 0.13 : 0.023, 0.007, 0.02, 0.002), [-0.215 + x * 0.0268 + (y === 4 && x > 3 ? 0.11 : y === 4 && x === 3 ? 0.055 : 0), 0.021 - y * 0.001, 0.158 + y * 0.0245], [0.05, 0, 0]);
   p3.add(paint.black, new SphereGeometry(0.03, 24, 14), [0.27, 0.006, 0.21], [0, 0, 0], [1, 0.55, 1.75]).add(paint.dark, box(0.24, 0.002, 0.2, 0.001), [0.29, 0.001, 0.21]);
   p3.into(pc);
-  add(sign(bag, 0.515, 0.295, (g, W, H) => {
+  const screen = sign(bag, 0.515, 0.295, (g, W, H) => {
     g.fillStyle = "#f7f8fa";
     g.fillRect(0, 0, W, H);
     g.fillStyle = "#eceef2";
@@ -514,7 +447,8 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
       g.beginPath(); g.roundRect(W * 0.8, y + H * 0.014, W * 0.13, H * 0.04, 6); g.fill();
       g.fillStyle = i % 4 === 2 ? "#ce2c31" : "#2a7e3b"; g.fillText(i % 4 === 2 ? "Out of stock" : "In stock", W * 0.815, y + H * 0.043);
     }
-  }, 2600, { glow: 0.75, roughness: 0.25 }), [0, 0.32, 0.0116], 0, pc);
+  }, 2600, { glow: 0.75, roughness: 0.25 });
+  add(screen, [0, 0.32, 0.0116], 0, pc);
   add(pc, [kx + 0.88, top, kz - 0.06], -0.25);
   still.add(paint.dark, turned([[0, 0], [0.036, 0], [0.038, 0.1], [0.035, 0.1], [0.033, 0.006], [0, 0.006]], 32), [kx - 1.2, top, kz - 0.18]);
   for (let i = 0; i < 4; i++) still.add([paint.blue, paint.red, paint.black, paint.yellow][i], new CylinderGeometry(0.004, 0.004, 0.14, 10), [kx - 1.2 + Math.cos(i * 1.7) * 0.016, top + 0.085, kz - 0.18 + Math.sin(i * 1.7) * 0.016], [Math.sin(i * 1.7) * 0.2, 0, -Math.cos(i * 1.7) * 0.2]);
@@ -553,19 +487,6 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   // oil can, cloth and the bench mat
   still.add(paint.red, turned([[0, 0], [0.035, 0], [0.036, 0.004], [0.036, 0.075], [0.012, 0.1], [0.01, 0.112], [0, 0.112]], 32), [bx + 0.2, deck, bz + 0.33]).add(paint.steel, new CylinderGeometry(0.0015, 0.004, 0.16, 10), [bx + 0.165, deck + 0.17, bz + 0.33], [0, 0, 0.45]);
   still.add(paint.rubber, box(0.42, 0.004, 0.6, 0.002), [bx - 0.09, deck + 0.002, bz - 0.25]);
-  const spot = bearing(s.code);
-  const half = spot.width / 2000;
-  const worn = new Group();
-  const wornModel = bearingModel(bag, paint, spot, true);
-  worn.add(wornModel);
-  add(worn, [bx - 0.14, deck + 0.004 + half, bz - 0.25], -Math.PI / 2);
-  things.push({ id: "worn", name: "Worn bearing", object: worn, at: [bx - 0.14, deck + 0.02, bz - 0.25], stand: [bx - 0.85, bz - 0.25] });
-  const caliper = caliperModel(bag, paint);
-  const rest = { at: new Vector3(bx - 0.03, deck + 0.0095, bz - 0.32), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2)) };
-  caliper.group.position.copy(rest.at);
-  caliper.group.quaternion.copy(rest.turn);
-  scene.add(caliper.group);
-
   // ---- trolley beside rack B, with the red bin for damaged stock
   const [tx, tz] = [4.35, -2.75];
   for (const y of [0.22, 0.86]) {
@@ -647,8 +568,10 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   pal.add(paint.wrap, box(0.965, 0.84, 0.79, 0.02), [0, 0.57, 0]);
   const pallet = new Group();
   pal.into(pallet);
-  add(pallet, [-0.35, 0, 4.7], Math.PI + 0.06);
-  walls.push({ x0: -0.9, x1: 0.2, z0: 4.2, z1: 5.3 });
+  if (!o.noPallet) {
+    add(pallet, [-0.35, 0, 4.7], Math.PI + 0.06);
+    walls.push({ x0: -0.9, x1: 0.2, z0: 4.2, z1: 5.3 });
+  }
   still.add(paint.dark, turned([[0, 0], [0.15, 0], [0.19, 0.55], [0.2, 0.56], [0.195, 0.57], [0.18, 0.555], [0.142, 0.012], [0, 0.012]], 40), [4.75, 0, 5.1]);
   walls.push({ x0: 4.55, x1: 4.95, z0: 4.9, z1: 5.3 });
   // switch box and conduit
@@ -656,6 +579,8 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
   still.add(paint.rack, box(0.5, 0.75, 0.16, 0.006), [lx + 0.08, 1.6, 0.2], [0, Math.PI / 2, 0]).add(paint.black, box(0.03, 0.09, 0.03, 0.005), [lx + 0.17, 1.6, 0.0]);
 
   still.into(scene);
+  // what stands in front is drawn first, so the floor and walls behind it cost nothing
+  scene.children.forEach((o) => o instanceof Mesh && [paint.floor, paint.wall, paint.white].includes(o.material) && (o.renderOrder = 1));
 
   const lights: SpotLight[] = [];
   // ---- light: soft pools from the ceiling, the rest is bounced (see the environment picture in world.ts)
@@ -675,6 +600,14 @@ export function buildRoom(bag: Bag, scene: Scene, s: Scenario) {
     bag.keep(l);
   }
 
-  return { paint, spots, walls, things, binMesh, labels, binGroups, boxes, setBin, caliper, worn, wornModel, rest, red, tray, lights };
+  return {
+    paint, spots, walls, things, crowds, setBin, red, lights,
+    /** the picture on the counter's computer: a topic may give its material another map */
+    screen,
+    /** a box around the computer, for a topic that lets people use it */
+    pc,
+    /** middle of the counter top, and middle of the workbench top */
+    counter: new Vector3(kx, top, kz), bench: new Vector3(bx, deck, bz),
+  };
 }
 export type Built = ReturnType<typeof buildRoom>;

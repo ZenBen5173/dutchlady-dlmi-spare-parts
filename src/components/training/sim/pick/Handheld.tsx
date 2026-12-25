@@ -1,8 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ArrowLeft, BatteryFull, Check, MapPin, Minus, Plus, ScanLine, Search, Signal, TriangleAlert } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { tween } from "@/lib/motion";
+import { ArrowLeft, Check, MapPin, ScanLine, Search, TriangleAlert } from "lucide-react";
+import { Device, DoFirst, pickClass, saveClass, Saved, Stepper } from "../Device";
 import { MACHINES, REASONS, bearing, findParts, type Run, type Scenario } from "@/lib/training/pick";
 import { cn } from "@/lib/utils";
 
@@ -28,30 +27,10 @@ export function Handheld({
   const screen = run.logged ? "saved" : run.taken ? "record" : part ? "part" : "search";
 
   return (
-    <section aria-label="Handheld" className={cn("rounded-[2rem] bg-[#1b1d21] p-2.5 shadow-[0_24px_60px_-12px_rgb(0_0_0/0.65),inset_0_0_0_1.5px_#3a3e45,inset_0_2px_3px_rgb(255_255_255/0.18)]", className)}>
-      <div className="mb-1.5 flex items-center justify-center gap-2" aria-hidden>
-        <span className="h-1 w-12 rounded-full bg-black shadow-[inset_0_1px_1px_#000]" />
-        <span className="size-1.5 rounded-full bg-[#0d1b33] ring-1 ring-[#2c3340]" />
-      </div>
-      <div className="light flex h-[calc(100%-2.6rem)] flex-col overflow-hidden rounded-[1.1rem] bg-white text-[#1c2024]">
-        <div className="flex items-center justify-between bg-[#123a6b] px-3 py-1 text-xs text-white" aria-hidden>
-          <span>Spare parts</span>
-          <span className="flex items-center gap-1">
-            <Signal className="size-3" />
-            <BatteryFull className="size-3.5" />
-          </span>
-        </div>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={screen + open} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10, transition: { duration: 0.1 } }} transition={tween("fast")} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+    <Device screen={screen + open} className={className}>
             {screen === "search" && (
               <>
-                {first && (
-                  <div className="mb-3 rounded-lg bg-[#123a6b] px-3 py-2.5 text-white">
-                    <p className="text-xs text-white/85">Do this first</p>
-                    <p className="font-semibold">{first.title}</p>
-                    <p className="text-white/90">{first.hint}</p>
-                  </div>
-                )}
+                {first && <DoFirst {...first} />}
                 <label className="relative block">
                   <Search className="absolute top-3 left-3 size-4 text-[#60646c]" />
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code, size or machine" aria-label="Search by code, size or machine" autoComplete="off" className="h-10 w-full rounded-lg border border-[#d9d9e0] bg-white pr-3 pl-9 text-sm outline-none focus:border-[#3e63dd] focus:ring-3 focus:ring-[#3e63dd]/20" />
@@ -114,24 +93,8 @@ export function Handheld({
 
             {screen === "record" && <Record code={s.boxes.find((b) => b.id === run.taken!.box)!.code} box={run.taken!.box} onLog={onLog} />}
 
-            {screen === "saved" && (
-              <div className="flex h-full flex-col items-center justify-center py-8 text-center">
-                <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 320, damping: 18 }} className="grid size-14 place-items-center rounded-full bg-[#2a7e3b] text-white">
-                  <Check className="size-8" />
-                </motion.span>
-                <p className="mt-3 text-base font-semibold">Recorded</p>
-                <p className="mt-1 text-[#60646c]">
-                  {run.logged!.qty} pcs for the {run.logged!.machine}
-                </p>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <div className="mt-2 flex justify-center" aria-hidden>
-        <span className="h-3 w-16 rounded-full bg-[#e9a90f] shadow-[inset_0_-2px_2px_rgb(0_0_0/0.35),inset_0_1px_1px_rgb(255_255_255/0.5)]" />
-      </div>
-    </section>
+            {screen === "saved" && <Saved title="Recorded" text={`${run.logged!.qty} pcs for the ${run.logged!.machine}`} />}
+    </Device>
   );
 }
 
@@ -140,8 +103,6 @@ function Record({ code, box, onLog }: { code: string; box: string; onLog: (l: { 
   const [machine, setMachine] = useState("");
   const [reason, setReason] = useState("");
   const missing = !machine ? "Pick the machine" : !reason ? "Pick a reason" : null;
-  const pick = (on: boolean) => cn("min-h-9 rounded-lg border px-3 text-left font-medium transition-colors active:scale-[0.98]", on ? "border-[#3e63dd] bg-[#3e63dd] text-white" : "border-[#d9d9e0] hover:border-[#3e63dd]");
-  const step = "grid size-10 place-items-center rounded-lg border border-[#d9d9e0] transition-colors hover:bg-[#f0f0f3] active:scale-95 disabled:opacity-40";
   return (
     <form
       onSubmit={(e) => {
@@ -155,21 +116,13 @@ function Record({ code, box, onLog }: { code: string; box: string; onLog: (l: { 
       </p>
       <div className="mt-3 flex items-center justify-between gap-2">
         <span className="font-medium">How many</span>
-        <span className="flex items-center gap-2">
-          <button type="button" className={step} onClick={() => setQty(qty - 1)} disabled={qty <= 1} aria-label="One less">
-            <Minus className="size-4" />
-          </button>
-          <output className="w-7 text-center text-lg font-semibold tabular-nums">{qty}</output>
-          <button type="button" className={step} onClick={() => setQty(qty + 1)} disabled={qty >= 9} aria-label="One more">
-            <Plus className="size-4" />
-          </button>
-        </span>
+        <Stepper value={qty} min={1} max={9} onChange={setQty} />
       </div>
       <fieldset className="mt-3">
         <legend className="mb-1.5 font-medium">Machine</legend>
         <div className="grid gap-1.5">
           {MACHINES.map((m) => (
-            <button key={m} type="button" aria-pressed={machine === m} className={pick(machine === m)} onClick={() => setMachine(m)}>
+            <button key={m} type="button" aria-pressed={machine === m} className={pickClass(machine === m)} onClick={() => setMachine(m)}>
               {m}
             </button>
           ))}
@@ -179,13 +132,13 @@ function Record({ code, box, onLog }: { code: string; box: string; onLog: (l: { 
         <legend className="mb-1.5 font-medium">Reason</legend>
         <div className="grid gap-1.5">
           {REASONS.map((m) => (
-            <button key={m} type="button" aria-pressed={reason === m} className={pick(reason === m)} onClick={() => setReason(m)}>
+            <button key={m} type="button" aria-pressed={reason === m} className={pickClass(reason === m)} onClick={() => setReason(m)}>
               {m}
             </button>
           ))}
         </div>
       </fieldset>
-      <button disabled={!!missing} className="mt-3 h-11 w-full rounded-lg bg-[#3e63dd] font-semibold text-white transition-colors hover:bg-[#3358d4] disabled:bg-[#e8e8ec] disabled:text-[#60646c]">
+      <button disabled={!!missing} className={saveClass}>
         {missing ?? "Save"}
       </button>
     </form>

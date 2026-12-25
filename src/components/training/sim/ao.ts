@@ -60,8 +60,10 @@ export class CornerShade extends Pass {
         gl_FragColor = vec4(c.rgb * mix(a, 1.0, smoothstep(0.9, 3.0, l + 0.0)), c.a); }`,
   });
 
-  constructor(private camera: PerspectiveCamera) {
+  /** `taps`: how many places around each point are looked at */
+  constructor(private camera: PerspectiveCamera, taps = 18) {
     super();
+    this.shade.fragmentShader = this.shade.fragmentShader.replaceAll("18", String(taps)).replace("0.27", (0.27 * 18 / taps).toFixed(3));
   }
   setSize(w: number, h: number) {
     const [x, y] = [Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))];

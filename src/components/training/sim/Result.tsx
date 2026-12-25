@@ -1,21 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, RotateCcw, X } from "lucide-react";
 import { animate, motion, useReducedMotion } from "motion/react";
-import { PASS, result, type Run, type Scenario } from "@/lib/training/pick";
+import { PASS, type Verdict } from "@/lib/training/sim";
 import { SPRING, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-/** The app's assumed cost of a stopped machine (Planning > Downtime). */
-export const PER_HOUR = 2000;
-export const cost = (s: number) => `RM ${Math.round((s / 3600) * PER_HOUR).toLocaleString("en-MY")}`;
-
 /** The mark at the end: passed or not, what was right, and what to do next time for each mistake. */
-export function Result({ s, run, guided, onAgain, onTest, onLeave }: { s: Scenario; run: Run; guided: boolean; onAgain: () => void; onTest: () => void; onLeave: () => void }) {
+export function Result({ r, guided, onAgain, onTest, onLeave, children }: { r: Verdict; guided: boolean; onAgain: () => void; onTest: () => void; onLeave: () => void; children?: ReactNode }) {
   const calm = useReducedMotion();
-  const r = result(s, run);
-  const seconds = ((run.endedAt ?? run.startedAt) - run.startedAt) / 1000;
   const [shown, setShown] = useState(calm ? r.score : 0);
   useEffect(() => {
     if (calm) return;
@@ -41,9 +34,7 @@ export function Result({ s, run, guided, onAgain, onTest, onLeave }: { s: Scenar
             <p className="mt-1 text-muted-foreground">
               {r.failed.length ? r.failed[0].fix : r.passed ? (guided ? "Now do it without help. That is the one that counts." : "You can do this job on your own.") : `You need ${PASS} to pass.`}
             </p>
-            <p className="mt-3 text-sm">
-              Machine stopped for <b className="font-semibold tabular-nums">{clock(seconds)}</b>, about <b className="font-semibold">{cost(seconds)}</b> lost
-            </p>
+            {children && <p className="mt-3 text-sm">{children}</p>}
           </div>
         </div>
 

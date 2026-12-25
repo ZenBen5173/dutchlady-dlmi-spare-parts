@@ -1,6 +1,6 @@
 import { Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, type Material, type MeshStandardMaterialParameters } from "three";
 import { Bag, canvas, clouds, grey, pixels, texture } from "./kit";
-import { seeded } from "@/lib/training/pick";
+import { seeded } from "@/lib/training/sim";
 
 /** Every surface in the store room. `metres` surfaces keep the same grain size on any object. */
 export function makePaint(bag: Bag) {
