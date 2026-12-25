@@ -6,7 +6,6 @@ import { motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { STEPS } from "./Course";
 import { Learn } from "./Learn";
-import { Quiz } from "./Quiz";
 import { BackLink } from "@/components/ui/back-link";
 import type { Topic } from "@/lib/training/course";
 import type { SimProps } from "./sim/Frame";
@@ -15,6 +14,8 @@ import { stepsOf, useProgress, type StepId } from "@/lib/training/progress";
 import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
+// the questions are drawn at random, so they are only made in the browser
+const Quiz = dynamic(() => import("./Quiz").then((m) => m.Quiz), { ssr: false });
 /** Each topic has its own simulation, loaded only when someone starts it. */
 const SIMS: Record<string, React.ComponentType<SimProps>> = {
   "right-part": dynamic(() => import("./sim/pick/Simulation").then((m) => m.Simulation), { ssr: false }),
