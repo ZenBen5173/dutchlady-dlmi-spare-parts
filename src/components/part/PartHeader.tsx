@@ -101,7 +101,7 @@ export function PartHeader({
         <div className="flex flex-col items-stretch gap-2 sm:w-48">
           <div className="flex items-baseline justify-between gap-2 rounded-xl bg-muted px-4 py-3 sm:flex-col sm:items-center sm:justify-center sm:gap-0">
             <span className="text-sm text-muted-foreground">On hand</span>
-            <span className="text-3xl font-semibold tabular-nums">
+            <span className="figure">
               {part.qty_unknown ? "?" : part.qty_on_hand} <span className="text-sm font-normal text-muted-foreground">{part.unit}</span>
             </span>
           </div>

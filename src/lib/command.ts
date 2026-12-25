@@ -18,6 +18,8 @@ const PAGES: { href: string; label: string; names: RegExp }[] = [
   { href: "/take", label: "Take stock", names: /^(?:take|get) (?:out )?(?:stock|(?:a |some )?parts?)$/ },
   { href: "/store", label: "Store room", names: /^(?:3d )?store ?room$/ },
   { href: "/labels", label: "Print labels", names: /^(?:print )?(?:qr |shelf |box )?labels?$/ },
+  { href: "/planning?tab=downtime", label: "Cost of downtime", names: /^(?:(?:cost of )?downtime(?: costs?)?|(?:what|which parts?) (?:could|can|will) stop (?:a|the) machines?)$/ },
+  { href: "/reports?tab=machines", label: "Machine check", names: /^(?:machine (?:checks?|warnings?)|machines? to check|(?:what|which) (?:machine )?is not normal)$/ },
   { href: "/planning", label: "Planning", names: /^(?:planning|reorder(?: list)?|what (?:should|do) (?:i|we) (?:order|reorder|buy)|what to (?:order|reorder|buy))$/ },
   { href: "/purchasing/orders?show=late", label: "Late deliveries", names: /^(?:late|overdue) (?:orders?|deliver(?:y|ies))$/ },
   { href: "/purchasing/orders", label: "Restock orders", names: /^(?:restock(?: orders?)?|(?:purchase |open )?orders?|purchasing|deliver(?:y|ies)|quotations?)$/ },

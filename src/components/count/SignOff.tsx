@@ -88,7 +88,7 @@ export function SignOff({
               ].map(([role, name, at]) => (
                 <div key={role}>
                   <p className="truncate font-[cursive] text-2xl leading-tight text-foreground/90">{name}</p>
-                  <div className="mt-1 flex justify-between border-t border-foreground/30 pt-1 text-[11px] text-muted-foreground">
+                  <div className="mt-1 flex justify-between border-t border-foreground/30 pt-1 text-xs text-muted-foreground">
                     <span>{role}</span>
                     <span>{fmtDate(at)}</span>
                   </div>

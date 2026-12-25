@@ -1,6 +1,6 @@
 "use client";
 /**
- * Sidebar 3.0 from the component library (github.com/ZenBen5173/component-library), adapted to this app:
+ * Sidebar 3.0 from the component library (github.com/ZenBen5173/component-library, as of 23 December 2026), adapted to this app:
  * rows are real links, phones keep the app's bottom tabs, the light / dark switch is in the top bar, the account panel has "View as", and the page search
  * works from the keyboard. The shell owns the rail and the phone drawer; both show the same SidebarPanel.
  */
@@ -91,7 +91,7 @@ function Menu({ entries, isActive, onNavigate }: { entries: SidebarEntry[]; isAc
         data-row
         onClick={onNavigate}
         aria-current={on ? "page" : undefined}
-        className={cn(ROW, sub ? "h-8" : "h-9", on ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
+        className={cn(ROW, sub ? "h-8 gap-2 px-2" : "h-9", on ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
       >
         {on && (
           <motion.span
@@ -100,8 +100,16 @@ function Menu({ entries, isActive, onNavigate }: { entries: SidebarEntry[]; isAc
             className="absolute inset-0 rounded-lg bg-card shadow-xs ring-1 ring-border"
           />
         )}
-        {!sub && <p.icon className={cn("relative size-4.5 shrink-0 transition-transform duration-200 group-hover/row:scale-110", on && "text-primary")} />}
-        <span className="relative truncate">{p.label}</span>
+        {/* every page has its own icon, also inside a group: quiet until it is open, and it grows on hover */}
+        <p.icon
+          aria-hidden
+          className={cn(
+            "relative shrink-0 transition-[transform,color] duration-200 ease-out group-hover/row:scale-110 motion-reduce:transition-none motion-reduce:group-hover/row:scale-100",
+            sub ? "size-4" : "size-4.5",
+            on && "text-primary",
+          )}
+        />
+        <span className="relative min-w-0 truncate">{p.label}</span>
         <Count n={p.count} />
       </Link>
     );
@@ -145,7 +153,7 @@ function Menu({ entries, isActive, onNavigate }: { entries: SidebarEntry[]; isAc
                   className={cn(ROW, "h-9 text-muted-foreground hover:text-foreground")}
                 >
                   <e.icon className="relative size-4.5 shrink-0 transition-transform duration-200 group-hover/row:scale-110" />
-                  <span className="relative truncate">{e.label}</span>
+                  <span className="relative min-w-0 truncate">{e.label}</span>
                   {!open && <Count n={total} />}
                   <ChevronRight
                     className={cn("relative size-4 shrink-0 transition-transform duration-200", (open || !total) && "ml-auto", open && "rotate-90")}
@@ -384,7 +392,7 @@ function PageSearchBox({ entries, onClose, onGo }: { entries: SidebarEntry[]; on
               setQ(e.target.value);
               setAt(0);
             }}
-            className="h-13 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
+            className="h-13 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
           />
           <kbd className="font-sans rounded border border-border px-1.5 py-px text-xs text-muted-foreground max-md:hidden">Esc</kbd>
         </div>

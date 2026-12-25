@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Bell, CheckCheck, PackageX, ClipboardList } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, PackageX, ClipboardList, Wrench } from "lucide-react";
 import { Empty, PageHeader } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Notification } from "@/lib/types";
 import { cn, timeAgo } from "@/lib/utils";
 
-const ICON: Record<string, React.ElementType> = { out_of_stock: PackageX, at_risk: AlertTriangle, task: ClipboardList };
+const ICON: Record<string, React.ElementType> = { out_of_stock: PackageX, at_risk: AlertTriangle, task: ClipboardList, machine_check: Wrench };
 
 export default function NotificationsPage() {
   const [rows, setRows] = useState<Notification[]>([]);
@@ -59,7 +59,7 @@ export default function NotificationsPage() {
                 onClick={() => markOne(n.id)}
                 className={cn("flex gap-3 p-4 hover:bg-slate-50", !n.read_at && "bg-brand-50/50")}
               >
-                <Icon className={cn("mt-0.5 size-5 shrink-0", n.kind === "out_of_stock" ? "text-red-500" : n.kind === "at_risk" ? "text-amber-500" : "text-brand-500")} />
+                <Icon className={cn("mt-0.5 size-5 shrink-0", n.kind === "out_of_stock" || n.kind === "machine_check" ? "text-red-500" : n.kind === "at_risk" ? "text-amber-500" : "text-brand-500")} />
                 <div className="min-w-0 flex-1">
                   <div className={cn("text-sm", !n.read_at && "font-semibold")}>{n.title}</div>
                   {n.body && <div className="text-sm text-slate-500">{n.body}</div>}

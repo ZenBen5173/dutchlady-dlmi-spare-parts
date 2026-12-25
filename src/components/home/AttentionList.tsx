@@ -1,9 +1,14 @@
 "use client";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { useApp } from "@/components/AppProvider";
+import { rm } from "@/components/reports/common";
 import type { Kpis } from "@/components/stock/StockDonuts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { partsHref } from "@/lib/command";
+import { roughly } from "@/lib/downtime";
+import { warningText } from "@/lib/machineWatch";
+import type { MachineRisk } from "@/lib/useMachineRisk";
 import { cn } from "@/lib/utils";
 import type { HomeWork } from "./useHomeWork";
 
@@ -20,10 +25,30 @@ interface Row {
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 /** What needs someone today, most urgent first. Each row opens the matching list; rows with nothing in them are left out. */
-export function AttentionList({ stock, work }: { stock: Kpis | null | undefined; work: HomeWork | null }) {
-  if (stock === undefined || !work) return <Skeleton className="h-44 rounded-2xl" />;
+export function AttentionList({ stock, work, risk }: { stock: Kpis | null | undefined; work: HomeWork | null; risk: MachineRisk | null | undefined }) {
+  const { can, machineName } = useApp();
+  if (stock === undefined || !work || risk === undefined) return <Skeleton className="h-44 rounded-2xl" />;
   const { latest, nextOut } = work;
+  // only for the roles that can open Planning, where it is worked out
+  const stops = can("storekeeper", "buyer", "admin") ? (risk?.stops ?? []) : [];
+  const [stop, warning] = [stops[0], risk?.warnings[0]];
   const rows: Row[] = [
+    {
+      n: stops.length,
+      one: "part could stop a machine",
+      many: "parts could stop a machine",
+      detail: stop && `${machineName(stop.part.machine_id)}: lose ${rm(roughly(stop.risk.wait.ifStopped), true)} if it stops${stop.risk.express ? `, or pay ${rm(stop.risk.express.fee, true)} for express` : ""}`,
+      href: "/planning?tab=downtime",
+      tone: "red",
+    },
+    {
+      n: new Set(risk?.warnings.map((w) => w.machine_id)).size,
+      one: "machine to check",
+      many: "machines to check",
+      detail: warning && `${machineName(warning.machine_id)}: ${warningText(warning).replace(/^R/, "r")}`,
+      href: "/reports?tab=machines",
+      tone: "red",
+    },
     { n: stock?.out_of_stock ?? 0, one: "part out of stock", many: "parts out of stock", detail: work.firstOut && `First: ${work.firstOut}`, href: partsHref({ status: "out" }), tone: "red" },
     { n: work.late, one: "late delivery", many: "late deliveries", detail: latest && `Longest: ${latest.title}, ${days(latest.days)}`, href: "/purchasing/orders?show=late", tone: "red" },
     {

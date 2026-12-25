@@ -54,16 +54,16 @@ export function PriceChart({ entries, supplierName }: { entries: PriceEntry[]; s
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className="stroke-border" strokeWidth={1} />
-                <text x={pad.l - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[11px] tabular-nums">
+                <text x={pad.l - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">
                   {t.toLocaleString("en-MY", { maximumFractionDigits: 2 })}
                 </text>
               </g>
             ))}
-            <text x={x(rows[0].date)} y={H - 6} textAnchor={t0 === t1 ? "middle" : "start"} className="fill-muted-foreground text-[11px]">
+            <text x={x(rows[0].date)} y={H - 6} textAnchor={t0 === t1 ? "middle" : "start"} className="fill-muted-foreground text-xs">
               {fmtDay(rows[0].date)}
             </text>
             {t0 !== t1 && (
-              <text x={x(rows[rows.length - 1].date)} y={H - 6} textAnchor="end" className="fill-muted-foreground text-[11px]">
+              <text x={x(rows[rows.length - 1].date)} y={H - 6} textAnchor="end" className="fill-muted-foreground text-xs">
                 {fmtDay(rows[rows.length - 1].date)}
               </text>
             )}

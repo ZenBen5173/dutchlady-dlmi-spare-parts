@@ -34,7 +34,7 @@ export function SwapRow({ swap: s, supplierOf }: { swap: Swap<SpendPart>; suppli
           </span>
         </span>
         <span className="shrink-0 text-right sm:w-28">
-          <span className={cn("block font-display text-lg font-semibold tabular-nums", used ? "text-emerald-700" : "text-muted-foreground")}>{rm(used ? s.perYear : s.perUnit, !s.exact)}</span>
+          <span className={cn("block figure-sm", used ? "text-emerald-700" : "text-muted-foreground")}>{rm(used ? s.perYear : s.perUnit, !s.exact)}</span>
           <span className="block text-xs text-muted-foreground">{used ? "a year" : "each"}</span>
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />

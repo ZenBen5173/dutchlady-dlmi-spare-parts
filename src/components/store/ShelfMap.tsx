@@ -24,7 +24,7 @@ export function ShelfMap({ bin }: { bin: string | null }) {
         <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-white/85">
           <MapPin className="size-4" /> Go to shelf
         </p>
-        <p className={cn("mt-0.5 flex flex-wrap items-center justify-center gap-x-3 font-bold tracking-tight tabular-nums", shelves.length > 1 || !bin ? "text-3xl" : "text-5xl")}>
+        <p className={cn("mt-0.5 flex flex-wrap items-center justify-center gap-x-3 figure-lg", (shelves.length > 1 || !bin) && "text-2xl")}>
           {!shelves.length && "No shelf recorded"}
           {shelves.map((s, i) => {
             const code = readSpot(s)?.code;

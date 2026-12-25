@@ -130,3 +130,16 @@ export function Tag({
     </span>
   );
 }
+
+/** The same colours, solid, for a dot or a bar. */
+export const TAG_SOLID: Record<TagColor, string> = {
+  gray: "bg-neutral-400",
+  brown: "bg-amber-800",
+  orange: "bg-orange-500",
+  yellow: "bg-yellow-500",
+  green: "bg-green-600",
+  blue: "bg-blue-500",
+  purple: "bg-purple-500",
+  pink: "bg-pink-500",
+  red: "bg-red-500",
+};

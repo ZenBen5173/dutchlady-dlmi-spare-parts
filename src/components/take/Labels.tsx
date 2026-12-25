@@ -25,7 +25,7 @@ export function Labels({ title, labels }: { title: string; labels: Label[] }) {
           <li key={l.key} className="flex break-inside-avoid items-center gap-3 border border-dashed border-slate-400 bg-white p-3 text-black">
             <QrCode text={l.url} className="size-28 shrink-0" />
             <div className="min-w-0">
-              <p className="text-2xl font-bold tabular-nums">{l.code}</p>
+              <p className="figure">{l.code}</p>
               {l.lines.map((t, i) => (
                 <p key={i} className="line-clamp-2 text-sm">
                   {t}

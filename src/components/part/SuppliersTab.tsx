@@ -114,7 +114,6 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
         viewId="dlmi-part-suppliers"
         canChangeType={false}
         noTotals
-        paginated={false}
         exportable={`${part.code}-suppliers`}
         leading={
           editable && (

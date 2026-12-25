@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader, Toast } from "@/components/ui";
 import { CombinedTab, ReorderTab } from "@/components/planning/ReorderTabs";
+import { DowntimeTab } from "@/components/planning/DowntimeTab";
 import { KitsTab } from "@/components/planning/UsageTabs";
 import { WarrantyTab } from "@/components/planning/PlanTabs";
 import { switchTab } from "@/lib/switchTab";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { key: "reorder", label: "Reorder" },
+  { key: "downtime", label: "Downtime" },
   { key: "combined", label: "Combined orders" },
   { key: "kits", label: "Kits" },
   { key: "warranty", label: "Warranty" },
@@ -43,6 +45,7 @@ function Planning() {
         </div>
       </div>
       {tab === "reorder" && <ReorderTab toast={say} />}
+      {tab === "downtime" && <DowntimeTab toast={say} />}
       {tab === "combined" && <CombinedTab />}
       {tab === "kits" && <KitsTab toast={say} />}
       {tab === "warranty" && <WarrantyTab toast={say} />}

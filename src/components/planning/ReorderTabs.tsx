@@ -381,8 +381,6 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
           onRowClick={(row) => router.push(`/parts/${(row as ReorderRow).id}`)}
           loading={!rows}
           canChangeType={false}
-          pageSize={25}
-          paginated
           exportable="dlmi-reorder-suggestions"
           defaultRules={[{ id: "r-used", key: "used", op: "is_checked", value: "" }]}
           emptyState={
@@ -529,7 +527,7 @@ function ReorderCalendar({
         <div className="space-y-5">
           {months.map((g) => (
             <div key={g.label}>
-              <h3 className="mb-2 text-sm font-semibold text-slate-700">{g.label}</h3>
+              <h3 className="mb-2 item-title">{g.label}</h3>
               <div className="card divide-y divide-slate-100 p-0">
                 {g.items.map((it, i) => {
                   const d = daysFromToday(it.date);
@@ -559,7 +557,7 @@ function ReorderCalendar({
                           className="flex min-w-0 flex-1 items-center gap-2 text-left"
                           onClick={() => router.push(`/parts/${it.s.part_id}`)}
                         >
-                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${due ? "bg-red-50 text-red-700" : "bg-brand-50 text-brand-700"}`}>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${due ? "bg-red-50 text-red-700" : "bg-brand-50 text-brand-700"}`}>
                             Order by
                           </span>
                           <span className="min-w-0 flex-1">
@@ -733,7 +731,7 @@ function InvoiceCard({ g, onRequest }: { g: OrderGroup; onRequest?: () => void }
                       <PartCell id={r.part_id} code={r.code} description={r.description} image={r.image_path} />
                     </div>
                     {!r.needs_order && (
-                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">
+                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700">
                         by {fmtDate(r.order_by_date)} · {daysFromToday(r.order_by_date)}d
                       </span>
                     )}
@@ -746,7 +744,7 @@ function InvoiceCard({ g, onRequest }: { g: OrderGroup; onRequest?: () => void }
                   ) : (
                     <>
                       {money(r.unit_price)}
-                      {r.price_estimated && <span className="ml-1 text-[11px] text-slate-400">est.</span>}
+                      {r.price_estimated && <span className="ml-1 text-xs text-slate-400">est.</span>}
                     </>
                   )}
                 </td>
@@ -772,7 +770,7 @@ function InvoiceCard({ g, onRequest }: { g: OrderGroup; onRequest?: () => void }
             <Row label="Shipping" value={money(g.shipping)} />
             <Row label={`SST ${Math.round(SST_RATE * 100)}%`} value={money(sst)} />
             <div className="flex items-center justify-between border-t border-slate-200 pt-1 font-semibold">
-              <span>Total{g.anyEstimated && <span className="ml-1 text-[11px] font-normal text-slate-400">est.</span>}</span>
+              <span>Total{g.anyEstimated && <span className="ml-1 text-xs font-normal text-slate-400">est.</span>}</span>
               <span className="tabular-nums">{money(total)}</span>
             </div>
           </div>

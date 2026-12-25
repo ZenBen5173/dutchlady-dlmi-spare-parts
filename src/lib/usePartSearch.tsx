@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useApp } from "@/components/AppProvider";
 import { FilterPane, type Chip, type Facet, type Hit, type Rule } from "@/components/ui/search-bar";
-import { setFilters } from "@/components/gustflow-table/filterStore";
+import { clearFilter } from "@/components/gustflow-table/draftStore";
 import { signImageUrls } from "@/lib/images";
 import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -26,7 +26,7 @@ const hasWords = (p: Part, words: string[]) => {
  * `search` goes straight into <SearchBox>. `id` separates each page's last searches and live channel.
  */
 export function usePartSearch(id: string) {
-  const { machines, stations, machineName, stationName } = useApp();
+  const { profile, machines, stations, machineName, stationName } = useApp();
   const recentKey = `dlmi-${id}-recent`;
   // links such as "12 parts are out of stock" on the home page carry their filters in the URL (?status=, ?machine=, ?q=)
   const params = useSearchParams();
@@ -138,7 +138,7 @@ export function usePartSearch(id: string) {
       // these filters replace the saved ones, starting at the top of an otherwise unfiltered list. They then leave the
       // URL, so coming back to this page restores what the person changed since instead of applying the link again.
       filtersLoaded.current = true;
-      setFilters(`dlmi-${id}`, { rules: [], conjunction: "and" });
+      clearFilter(profile.id, `dlmi-${id}`);
       try {
         sessionStorage.removeItem(`dlmi-scroll-${id}`);
       } catch {
@@ -160,7 +160,7 @@ export function usePartSearch(id: string) {
       // unreadable: start with empty filters
     }
     filtersLoaded.current = true;
-  }, [filtersKey, id, linked]);
+  }, [filtersKey, id, linked, profile.id]);
   useEffect(() => {
     if (!filtersLoaded.current) return;
     try {

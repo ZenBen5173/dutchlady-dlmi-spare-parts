@@ -45,7 +45,7 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
       }}
     >
       <div>
-        <label htmlFor="take-qty" className="mb-2 block text-center text-base font-semibold">
+        <label htmlFor="take-qty" className="mb-2 block text-center section-title">
           How many?
         </label>
         <div className="mx-auto flex max-w-xs items-center gap-3">
@@ -60,7 +60,7 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
             placeholder="0"
             onFocus={(e) => e.target.select()}
             onChange={(e) => set(Number(e.target.value.replace(/\D/g, "").slice(0, 6)))}
-            className="h-16 min-w-0 flex-1 rounded-xl border-2 border-input bg-card text-center text-4xl font-bold tabular-nums outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-primary"
+            className="h-16 min-w-0 flex-1 rounded-xl border-2 border-input bg-card text-center figure-lg outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-primary"
           />
           <button type="button" className={round} onClick={() => set(qty + 1)} disabled={qty >= max} aria-label="One more">
             <Plus className="size-6" />
@@ -76,7 +76,7 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
       </div>
 
       <fieldset>
-        <legend className="mb-2 text-base font-semibold">Why?</legend>
+        <legend className="mb-2 section-title">Why?</legend>
         <div className="relative">
           <textarea
             className={cn("input min-h-20 pr-16 text-base", speech.listening && "border-red-300")}

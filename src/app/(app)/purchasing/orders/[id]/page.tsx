@@ -116,9 +116,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       <div className="mt-3 mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-semibold text-slate-500">{docRef(o)}</span>
+            <span className="text-sm tabular-nums font-semibold text-slate-500">{docRef(o)}</span>
             <span className={cn("chip", ORDER_STYLE[o.status])}>{ORDER_LABEL[o.status]}</span>
-            <span className="font-mono text-xs text-slate-400">
+            <span className="text-xs tabular-nums text-slate-400">
               {[
                 [rfqRef(o.id), true],
                 [orderRef(o.id), !!o.ordered_at],
@@ -218,8 +218,6 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             onRowClick={(row) => router.push(`/parts/${(row.line as Line).part_id}`)}
             canChangeType={false}
             searchable={lines.length > 8}
-            paginated={lines.length > 25}
-            pageSize={25}
             exportable={`${docRef(o)}-items`}
           />
           {editingLines && (
@@ -293,11 +291,11 @@ function Timeline({
 
   const detail: React.ReactNode[] = [
     <>
-      <span className="font-mono">{rfqRef(o.id)}</span> · {fmtDate(o.created_at, true) + by(o.created_by)}
+      <span className="tabular-nums">{rfqRef(o.id)}</span> · {fmtDate(o.created_at, true) + by(o.created_by)}
     </>,
     o.ordered_at ? (
       <>
-        <span className="font-mono">{orderRef(o.id)}</span> · {fmtDate(o.ordered_at, true) + by(o.ordered_by)}
+        <span className="tabular-nums">{orderRef(o.id)}</span> · {fmtDate(o.ordered_at, true) + by(o.ordered_by)}
         {o.supplier_ref && <div>Supplier ref {o.supplier_ref}</div>}
         {o.quoted_total != null && <div>Quoted {fmtRM(o.quoted_total)}</div>}
       </>
@@ -322,7 +320,7 @@ function Timeline({
     ),
     o.arrived_at ? (
       <>
-        <span className="font-mono">{grnRef(o.id)}</span> · {fmtDate(o.arrived_at, true) + by(o.arrived_by)}. Added to stock.
+        <span className="tabular-nums">{grnRef(o.id)}</span> · {fmtDate(o.arrived_at, true) + by(o.arrived_by)}. Added to stock.
       </>
     ) : <>Count what came in. The quantities are added to stock.</>,
     o.shelved_at ? <>{fmtDate(o.shelved_at, true) + by(o.shelved_by)}</> : <>Sort each part into its bin.</>,
@@ -376,7 +374,7 @@ function itemColumns(editing: boolean, showArrived: boolean, onQty: (partId: num
         return <PartCell id={l.part_id} code={l.parts.code} description={l.parts.description} image={l.parts.image_path} />;
       },
     },
-    { key: "bin", label: "Bin", type: "text", sortable: true, width: 110, renderCell: (v) => <span className="font-mono text-xs">{v ? String(v) : "—"}</span> },
+    { key: "bin", label: "Bin", type: "text", sortable: true, width: 110, renderCell: (v) => <span className="text-xs tabular-nums">{v ? String(v) : "—"}</span> },
     {
       key: "stock",
       label: "In stock",

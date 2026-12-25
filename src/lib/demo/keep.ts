@@ -6,7 +6,7 @@ import type { Tables } from "./views";
  */
 
 /** Raise this when fill.ts makes different data, so nobody keeps looking at the old rows. */
-const VERSION = 1;
+const VERSION = 2;
 const NAME = "dlmi-demo";
 const STORE = "tables";
 const inBrowser = typeof indexedDB !== "undefined";

@@ -1,13 +1,14 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { ChartPie, Layers, PiggyBank } from "lucide-react";
+import { ChartPie, Layers, PiggyBank, Wrench } from "lucide-react";
 import { CatalogueGrid, ViewTabs, type CatalogueView } from "@/components/gustflow-table/components/CatalogueGrid";
 import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types";
 import { MachineHealthChart } from "@/components/MachineHealthChart";
 import { PartRow } from "@/components/PartRow";
 import { AbcReport } from "@/components/reports/AbcReport";
 import { Loading } from "@/components/reports/common";
+import { MachineChecks } from "@/components/reports/MachineChecks";
 import { SavedSoFar } from "@/components/reports/SavedSoFar";
 import { SavingsReport } from "@/components/reports/SavingsReport";
 import { ServiceReadiness } from "@/components/ServiceReadiness";
@@ -173,6 +174,7 @@ const TABS = [
   { id: "overview", label: "Overview", icon: ChartPie },
   { id: "abc", label: "ABC analysis", icon: Layers },
   { id: "savings", label: "Savings", icon: PiggyBank },
+  { id: "machines", label: "Machine check", icon: Wrench },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -185,6 +187,7 @@ function Reports() {
       <UnderlineTabs label="Reports" tabs={[...TABS]} value={tab} onChange={(t) => switchTab(`/reports?tab=${t}`)} />
       {tab === "overview" && <Overview />}
       {tab === "abc" && <AbcReport />}
+      {tab === "machines" && <MachineChecks />}
       {tab === "savings" && (
         <div className="space-y-10">
           <SavedSoFar />

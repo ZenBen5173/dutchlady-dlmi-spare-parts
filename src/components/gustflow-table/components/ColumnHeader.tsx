@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useLayoutEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronUp, ChevronDown, ChevronsUpDown, Eye, EyeOff, GripVertical } from "lucide-react";
 import {
@@ -10,6 +10,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type Modifier,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -19,17 +20,42 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
-import type { ColumnDef, ColumnType, SortDir, FilterRule } from "../types";
+import type {
+  ColumnDef,
+  ColumnLook,
+  ColumnLookChange,
+  ColumnType,
+  SortDir,
+  FilterRule,
+} from "../types";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide";
-import { PropertyMenu, columnIconName } from "./PropertyMenu";
+import { PropertyMenu, columnIconName, columnTypeName, type GivenType } from "./PropertyMenu";
+import { widthStyle } from "./TableBody";
+
+/** Dragging moves along one line only, and never past the list it belongs to. */
+const along =
+  (axis: "x" | "y"): Modifier =>
+  ({ transform, draggingNodeRect: node, containerNodeRect: list }) => {
+    const [start, end] = axis === "x" ? (["left", "right"] as const) : (["top", "bottom"] as const);
+    const held =
+      node && list
+        ? Math.min(Math.max(transform[axis], list[start] - node[start]), list[end] - node[end])
+        : transform[axis];
+    return { ...transform, x: 0, y: 0, [axis]: held };
+  };
+const SIDEWAYS = [along("x")];
+const UP_AND_DOWN = [along("y")];
 
 // --- Sort icon ---
 
-/** The heading's own left and right padding, plus the column line. */
-const HEADING_PADDING = 25;
-
-function SortIcon({ column, sort }: { column: ColumnDef; sort: Array<{ key: string; dir: SortDir }> }) {
+function SortIcon({
+  column,
+  sort,
+}: {
+  column: ColumnDef;
+  sort: Array<{ key: string; dir: SortDir }>;
+}) {
   const idx = sort.findIndex((s) => s.key === column.key);
   if (idx === -1) return <ChevronsUpDown className="h-3 w-3 opacity-40" />;
   // idx !== -1 guard above ensures sort[idx] is defined
@@ -38,7 +64,11 @@ function SortIcon({ column, sort }: { column: ColumnDef; sort: Array<{ key: stri
   return (
     <span className="inline-flex items-center gap-0.5">
       {sort.length > 1 && <span className="text-xs font-semibold opacity-70">{idx + 1}</span>}
-      {entry.dir === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+      {entry.dir === "asc" ? (
+        <ChevronUp className="h-3 w-3" />
+      ) : (
+        <ChevronDown className="h-3 w-3" />
+      )}
     </span>
   );
 }
@@ -81,11 +111,13 @@ function ColumnMenuRow({
     <div
       ref={setNodeRef}
       style={{
-        transform: CSS.Transform.toString(transform),
+        transform: CSS.Translate.toString(transform),
         transition,
-        opacity: isDragging ? 0.4 : 1,
       }}
-      className="flex items-center gap-1 rounded px-1 transition-colors hover:bg-[var(--card)]"
+      className={cn(
+        "flex items-center gap-1 rounded px-1 transition-colors hover:bg-[var(--card)]",
+        isDragging && "relative z-10 bg-[var(--card)]",
+      )}
     >
       <span
         {...attributes}
@@ -107,11 +139,7 @@ function ColumnMenuRow({
             white and read as a state rather than as an icon. Shown is
             foreground, hidden is muted — the same pair the labels use, and it
             reads correctly in either theme. */}
-        {hidden ? (
-          <EyeOff className="size-3.5 shrink-0" />
-        ) : (
-          <Eye className="size-3.5 shrink-0" />
-        )}
+        {hidden ? <EyeOff className="size-3.5 shrink-0" /> : <Eye className="size-3.5 shrink-0" />}
         <span className="truncate">{column.label}</span>
       </button>
     </div>
@@ -130,9 +158,7 @@ export function ColumnVisibilityMenu({
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: 0, left: 0 });
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const hideableColumns = columns.filter((c) => c.type !== "actions");
 
@@ -146,12 +172,23 @@ export function ColumnVisibilityMenu({
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node) && anchorRef.current && !anchorRef.current.contains(e.target as Node)) onClose();
+      if (
+        ref.current &&
+        !ref.current.contains(e.target as Node) &&
+        anchorRef.current &&
+        !anchorRef.current.contains(e.target as Node)
+      )
+        onClose();
     }
-    function handleKey(e: KeyboardEvent) { if (e.key === "Escape") onClose(); }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleKey);
-    return () => { document.removeEventListener("mousedown", handleClick); document.removeEventListener("keydown", handleKey); };
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [onClose, anchorRef]);
 
   /**
@@ -195,6 +232,7 @@ export function ColumnVisibilityMenu({
           id="column-visibility"
           sensors={sensors}
           collisionDetection={closestCenter}
+          modifiers={UP_AND_DOWN}
           onDragEnd={handleDragEnd}
         >
           <SortableContext items={ordered.map((c) => c.key)} strategy={verticalListSortingStrategy}>
@@ -210,7 +248,7 @@ export function ColumnVisibilityMenu({
         </DndContext>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }
 
@@ -223,26 +261,31 @@ interface ColumnHeaderRowProps {
   /** Every rule in force, so a heading can say it is filtered. */
   rules: FilterRule[];
   onFilterColumn: (key: string) => void;
-  columnConfigOpen: string | null;
-  openColumnConfig: (key: string) => void;
-  closeColumnConfig: () => void;
   toggleColumn: (key: string) => void;
-  wrapColumns: Set<string>;
+  wrapped: ReadonlySet<string>;
   toggleWrap: (key: string) => void;
-  columnWidths: Record<string, number>;
-  setColumnWidth: (key: string, width: number) => void;
+  /** Each shown column's width now, in pixels. */
+  widths: number[];
+  /** Called all through a drag, then once with `done` when the edge is let go. */
+  onResize: (index: number, width: number, done: boolean) => void;
   /** Sprint 4.3 — drag-reorder via dnd-kit. Pass through from useDataTable. */
   setColumnOrder: (order: string[]) => void;
   columnOrder: string[];
   /** Sprint 4.3 — sticky-pin the first non-actions column to the left edge. */
-  frozenFirstColumn?: boolean;
+  frozen?: boolean;
+  /** No column menu and no moving columns: the person may not change the view . */
+  locked?: boolean;
   /** Body container ref so double-click "fit-to-content" can measure cells. */
   bodyRef?: React.RefObject<HTMLElement | null>;
-  /** Told how wide the heading itself is, so its column is never narrower than that. */
-  onHeadingWidth?: (key: string, width: number) => void;
   /** Sprint 5.5 — group-by state + setter. */
   groupBy: string | null;
   setGroupBy: (key: string | null) => void;
+  /** What was changed for everyone about each column's look, and how to change it . */
+  looks?: Record<string, ColumnLook>;
+  /** This column opens the record, so only its name and icon can change. */
+  titleKey?: string;
+  onLook?: (key: string, change: ColumnLookChange) => void;
+  givenType?: (column: ColumnDef) => GivenType;
   /** Present only when the consumer owns its column list. */
   onRename?: (key: string, label: string) => void;
   onChangeType?: (key: string, type: ColumnType) => void;
@@ -256,6 +299,7 @@ interface ColumnHeaderRowProps {
 
 interface SortableColumnHeaderProps {
   col: ColumnDef;
+  index: number;
   width: number;
   isSortable: boolean;
   filterCount: number;
@@ -263,6 +307,11 @@ interface SortableColumnHeaderProps {
   sort: Array<{ key: string; dir: SortDir }>;
   toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
   onFilterColumn: (key: string) => void;
+  /** What was changed for everyone about each column's look, and how to change it . */
+  looks?: Record<string, ColumnLook>;
+  titleKey?: string;
+  onLook?: (key: string, change: ColumnLookChange) => void;
+  givenType?: (column: ColumnDef) => GivenType;
   onRename?: (key: string, label: string) => void;
   onChangeType?: (key: string, type: ColumnType) => void;
   onSetIcon?: (key: string, icon: string | undefined) => void;
@@ -271,13 +320,12 @@ interface SortableColumnHeaderProps {
   columnConfigOpen: string | null;
   openColumnConfig: (key: string) => void;
   closeColumnConfig: () => void;
-  wrapColumns: Set<string>;
+  isWrapped: boolean;
   toggleWrap: (key: string) => void;
-  setColumnWidth: (key: string, width: number) => void;
+  onResize: (index: number, width: number, done: boolean) => void;
   reorderable: boolean;
+  locked?: boolean;
   bodyRef?: React.RefObject<HTMLElement | null>;
-  /** Told how wide the heading itself is, so its column is never narrower than that. */
-  onHeadingWidth?: (key: string, width: number) => void;
   /** Sprint 4.3 — when true, this header sticks left and gets a darker background. */
   frozen?: boolean;
   /** Sprint 5.5 — group-by support. */
@@ -287,6 +335,7 @@ interface SortableColumnHeaderProps {
 
 function SortableColumnHeader({
   col,
+  index,
   width,
   isSortable,
   filterCount,
@@ -297,33 +346,26 @@ function SortableColumnHeader({
   columnConfigOpen,
   openColumnConfig,
   closeColumnConfig,
-  wrapColumns,
+  isWrapped,
   toggleWrap,
-  setColumnWidth,
+  onResize,
   reorderable,
+  locked,
   bodyRef,
-  onHeadingWidth,
   frozen,
   isGroupedBy,
   setGroupBy,
   toggleColumn,
+  looks,
+  titleKey,
+  onLook,
+  givenType,
   onRename,
   onChangeType,
   onSetIcon,
   onSetIdPrefix,
 }: SortableColumnHeaderProps) {
   const headerRef = useRef<HTMLDivElement | null>(null);
-  // Watched, not measured once: the font arrives late, and a sort or filter mark makes the heading wider.
-  const headingRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const el = headingRef.current;
-    if (!el || !onHeadingWidth) return;
-    const tell = () => el.offsetWidth > 0 && onHeadingWidth(col.key, el.offsetWidth + HEADING_PADDING);
-    tell();
-    const watch = new ResizeObserver(tell);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [col.key, onHeadingWidth]);
   // Drag-reorder hook. Disabled for non-reorderable columns (actions).
   const sortable = useSortable({ id: col.key, disabled: !reorderable });
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = sortable;
@@ -331,13 +373,14 @@ function SortableColumnHeader({
   // The heading plays the icon, not the glyph: a 14px hover target is not a
   // hover target. Same contract the hand-built animated icons use.
   const iconRef = useRef<IconHandle>(null);
+  const sorted = sort.find((s) => s.key === col.key);
 
   const style: React.CSSProperties = {
-    width,
-    minWidth: 80,
-    transform: CSS.Transform.toString(transform),
+    ...widthStyle(index),
+    transform: CSS.Translate.toString(transform),
     transition,
-    opacity: isDragging ? 0.5 : 1,
+    // Above the columns it passes, and as readable as before.
+    ...(isDragging ? { zIndex: 10, background: "var(--accent)" } : {}),
     ...(frozen
       ? {
           position: "sticky",
@@ -355,13 +398,7 @@ function SortableColumnHeader({
    */
   function fitToContent() {
     const root = bodyRef?.current ?? document.body;
-    // Use the global DOM CSS.escape (NOT the dnd-kit CSS util we
-    // imported as `CSS` for transform helpers) to escape arbitrary
-    // column keys for the attribute selector.
-    const safeKey = typeof window !== "undefined" && window.CSS?.escape
-      ? window.CSS.escape(col.key)
-      : col.key.replace(/"/g, '\\"');
-    const cells = root.querySelectorAll<HTMLElement>(`[data-col-key="${safeKey}"]`);
+    const cells = root.querySelectorAll<HTMLElement>(`[data-col="${index}"]`);
     if (cells.length === 0) return;
     let max = 80; // header minimum
     // The cell clips its content, so its own width is just the column width
@@ -371,7 +408,7 @@ function SortableColumnHeader({
         if (el.scrollWidth > max) max = el.scrollWidth;
       }
     });
-    setColumnWidth(col.key, Math.min(640, max + 24));
+    onResize(index, Math.min(640, max + 24), true);
   }
 
   return (
@@ -381,59 +418,73 @@ function SortableColumnHeader({
         headerRef.current = el;
       }}
       style={style}
-      {...(reorderable ? { ...attributes, ...listeners } : {})}
+      // Gustflow change (WCAG 4.1.2): pointer drag only on the heading; a role=button wrapper
+      // around the heading's own button was a nested control.
+      {...(reorderable ? { ...listeners } : {})}
       // The heading drives its own icon. Pointing at a 14px glyph to make it
       // move is not an interaction anyone can perform on purpose.
       onMouseEnter={() => iconRef.current?.startAnimation()}
       onMouseLeave={() => iconRef.current?.stopAnimation()}
-      className="relative shrink-0 border-r border-[var(--border)] bg-muted px-3 py-2.5 text-left last:border-r-0"
+      className="relative shrink-0 border-r border-[var(--border)] bg-muted px-3 py-2.5 text-left last:grow last:border-r-0"
+      data-col={index}
       data-col-key={col.key}
+      role="columnheader"
+      aria-colindex={index + 1}
+      aria-sort={sorted ? (sorted.dir === "asc" ? "ascending" : "descending") : undefined}
     >
       <div className={cn("flex items-center gap-1", col.align === "center" && "justify-center", col.align === "right" && "justify-end")}>
-        <div ref={headingRef} className="flex w-max shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={() => {
-            if (col.type === "actions") return;
-            if (columnConfigOpen === col.key) closeColumnConfig();
-            else openColumnConfig(col.key);
-          }}
-          className={cn(
-            "inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
-            "text-[var(--muted-foreground)]",
-            isSortable && "cursor-pointer hover:text-[var(--foreground)]",
-            hasFilter && "text-primary"
-          )}
-        >
-          {/* The property's icon, the way Notion labels its columns — the
-              fastest way to see that "Updated" is a date and not text. */}
-          <AnimatedLucide
-            ref={iconRef}
-            name={columnIconName(col) as never}
-            size={14}
-            trigger="manual"
-            className="shrink-0 opacity-70"
-          />
-          {col.label}
-          {filterCount > 1 && (
-            <span className="text-xs bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">{filterCount}</span>
-          )}
-          {isSortable && <SortIcon column={col} sort={sort} />}
-        </button>
-        {col.help != null && (
-          // Outside the sort/config button, and swallowing pointer events, so opening
-          // the help never starts a column drag or a sort.
-          <span
-            className="inline-flex shrink-0"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
+        {/* A column of buttons has nothing to sort, filter or change, so its heading is only text. */}
+        {col.type === "actions" ? (
+          <span className="inline-flex min-h-6 items-center text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">
+            {col.label || <span className="sr-only">Actions</span>}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (columnConfigOpen === col.key) closeColumnConfig();
+              else openColumnConfig(col.key);
+            }}
+            className={cn(
+              "inline-flex min-h-6 min-w-0 items-center gap-1 text-xs font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
+              "cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
+              hasFilter && "text-primary",
+            )}
           >
+            {/* The property's icon, the way Notion labels its columns — the
+                fastest way to see that "Updated" is a date and not text. */}
+            <span
+              aria-hidden
+              title={`Type: ${columnTypeName(col)}`}
+              data-icon={columnIconName(col)}
+              className="inline-flex shrink-0"
+            >
+              <AnimatedLucide
+                ref={iconRef}
+                name={columnIconName(col) as never}
+                size={14}
+                trigger="manual"
+                className="opacity-70"
+              />
+            </span>
+            {/* In a column made narrow the name is cut, so it never pushes the table wider. */}
+            <span className="truncate">{col.label}</span>
+            {filterCount > 1 && (
+              <span className="text-xs bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">
+                {filterCount}
+              </span>
+            )}
+            {isSortable && <SortIcon column={col} sort={sort} />}
+          </button>
+        )}
+        {col.help != null && (
+          // Swallows pointer events, so opening the help never starts a column drag or a sort.
+          <span className="inline-flex shrink-0" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <HelpPopover label={typeof col.help === "string" ? col.help : col.label} iconClassName="size-3.5">
               {typeof col.help === "string" ? <p>{col.help}</p> : col.help}
             </HelpPopover>
           </span>
         )}
-        </div>
       </div>
 
       {/* Resize handle — drag to resize, double-click to fit-to-content */}
@@ -445,12 +496,14 @@ function SortableColumnHeader({
           onMouseDown={(e) => {
             e.preventDefault();
             const startX = e.clientX;
-            const startW = width;
+            // The last column can be wider on screen than the width it was given.
+            const startW = headerRef.current?.offsetWidth ?? width;
             function onMove(ev: MouseEvent) {
-              const newW = Math.max(80, startW + ev.clientX - startX);
-              setColumnWidth(col.key, newW);
+              onResize(index, startW + ev.clientX - startX, false);
             }
-            function onUp() {
+            function onUp(ev: MouseEvent) {
+              // A click on the edge, without a drag, changes nothing.
+              if (ev.clientX !== startX) onResize(index, startW + ev.clientX - startX, true);
               document.removeEventListener("mousemove", onMove);
               document.removeEventListener("mouseup", onUp);
             }
@@ -469,24 +522,33 @@ function SortableColumnHeader({
       {columnConfigOpen === col.key && (
         // The menu is a portal, but React events still bubble to the heading's
         // drag listeners: selecting text or pressing Space in the rename box would start a column move.
-        <span className="contents" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === " " || e.key === "Enter") && e.stopPropagation()}>
-        <PropertyMenu
-          column={col}
-          sort={sort}
-          toggleSort={toggleSort}
-          onFilterColumn={onFilterColumn}
-          isWrapped={wrapColumns.has(col.key)}
-          toggleWrap={toggleWrap}
-          isGroupedBy={isGroupedBy}
-          setGroupBy={setGroupBy}
-          toggleColumn={toggleColumn}
-          onRename={onRename}
-          onChangeType={onChangeType}
-          onSetIcon={onSetIcon}
-          onSetIdPrefix={onSetIdPrefix}
-          onClose={closeColumnConfig}
-          anchorRef={headerRef}
-        />
+        <span
+          className="contents"
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => (e.key === " " || e.key === "Enter") && e.stopPropagation()}
+        >
+          <PropertyMenu
+            column={col}
+            locked={locked}
+            sort={sort}
+            toggleSort={toggleSort}
+            onFilterColumn={onFilterColumn}
+            isWrapped={isWrapped}
+            toggleWrap={toggleWrap}
+            isGroupedBy={isGroupedBy}
+            setGroupBy={setGroupBy}
+            toggleColumn={toggleColumn}
+            look={looks?.[col.key]}
+            isTitle={col.key === titleKey}
+            onLook={onLook}
+            givenType={givenType?.(col)}
+            onRename={onRename}
+            onChangeType={onChangeType}
+            onSetIcon={onSetIcon}
+            onSetIdPrefix={onSetIdPrefix}
+            onClose={closeColumnConfig}
+            anchorRef={headerRef}
+          />
         </span>
       )}
     </div>
@@ -499,32 +561,33 @@ export function ColumnHeaderRow({
   toggleSort,
   rules,
   onFilterColumn,
-  columnConfigOpen,
-  openColumnConfig,
-  closeColumnConfig,
   toggleColumn,
-  wrapColumns,
+  wrapped,
   toggleWrap,
-  columnWidths,
-  setColumnWidth,
+  widths,
+  onResize,
   setColumnOrder,
   columnOrder,
-  frozenFirstColumn,
+  frozen,
+  locked,
   bodyRef,
-  onHeadingWidth,
   groupBy,
   setGroupBy,
   selectionHeader,
+  looks,
+  titleKey,
+  onLook,
+  givenType,
   onRename,
   onChangeType,
   onSetIcon,
   onSetIdPrefix,
 }: ColumnHeaderRowProps) {
-
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 4 },
-    })
+    }),
   );
 
   function handleDragEnd(event: DragEndEvent) {
@@ -541,9 +604,6 @@ export function ColumnHeaderRow({
     next.splice(newIndex, 0, active.id as string);
     setColumnOrder(next);
   }
-
-  // Determine the first non-actions column for freeze styling.
-  const firstNonActionKey = columns.find((c) => c.type !== "actions")?.key ?? null;
 
   // Reorderable items exclude the actions column.
   const reorderableKeys = columns.filter((c) => c.type !== "actions").map((c) => c.key);
@@ -566,44 +626,54 @@ export function ColumnHeaderRow({
       id={dndId}
       sensors={sensors}
       collisionDetection={closestCenter}
+      modifiers={SIDEWAYS}
       onDragEnd={handleDragEnd}
+      // dnd-kit's live region may not sit inside role="table". It is drawn only after mount.
+      accessibility={{ container: typeof document === "undefined" ? undefined : document.body }}
     >
       <SortableContext items={reorderableKeys} strategy={horizontalListSortingStrategy}>
-        <div className="flex sticky top-0 z-10 border-b border-[var(--border)] bg-muted shadow-[0_1px_0_0_var(--border),0_4px_10px_-8px_rgb(0_0_0/0.35)] group">
+        <div
+          role="row"
+          className="flex sticky top-0 z-10 border-b border-[var(--border)] bg-muted shadow-[0_1px_0_0_var(--border),0_4px_10px_-8px_rgb(0_0_0/0.35)] group"
+        >
           {selectionHeader}
-          {columns.map((col) => {
+          {columns.map((col, index) => {
             const isSortable = col.sortable !== false && col.type !== "actions";
             // How many of the bar's rules point at this column — so a
             // heading still says it is filtered, from the one filter model
             // rather than a second one of its own.
             const filterCount = rules.filter((r) => r.key === col.key).length;
             const hasFilter = filterCount > 0;
-            const w = columnWidths[col.key] ?? col.width ?? (col.type === "actions" ? 80 : 150);
 
             return (
               <SortableColumnHeader
                 key={col.key}
                 col={col}
-                width={w}
+                index={index}
+                width={widths[index]!}
                 isSortable={isSortable}
                 filterCount={filterCount}
                 hasFilter={hasFilter}
                 sort={sort}
                 toggleSort={toggleSort}
                 onFilterColumn={onFilterColumn}
-                columnConfigOpen={columnConfigOpen}
-                openColumnConfig={openColumnConfig}
-                closeColumnConfig={closeColumnConfig}
-                wrapColumns={wrapColumns}
+                columnConfigOpen={menuOpen}
+                openColumnConfig={setMenuOpen}
+                closeColumnConfig={() => setMenuOpen(null)}
+                isWrapped={wrapped.has(col.key)}
                 toggleWrap={toggleWrap}
-                setColumnWidth={setColumnWidth}
-                reorderable={col.type !== "actions"}
+                onResize={onResize}
+                reorderable={col.type !== "actions" && !locked}
+                locked={locked}
                 bodyRef={bodyRef}
-                onHeadingWidth={onHeadingWidth}
-                frozen={!!frozenFirstColumn && col.key === firstNonActionKey}
+                frozen={!!frozen && index === 0}
                 isGroupedBy={groupBy === col.key}
                 setGroupBy={setGroupBy}
                 toggleColumn={toggleColumn}
+                looks={looks}
+                titleKey={titleKey}
+                onLook={onLook}
+                givenType={givenType}
                 onRename={onRename}
                 onChangeType={onChangeType}
                 onSetIcon={onSetIcon}
@@ -611,7 +681,6 @@ export function ColumnHeaderRow({
               />
             );
           })}
-
         </div>
       </SortableContext>
     </DndContext>

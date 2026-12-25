@@ -263,7 +263,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }}>
                 <CheckCircle2 className="size-16 text-emerald-600" />
               </motion.span>
-              <p className="mt-4 text-lg font-semibold">
+              <p className="mt-4 section-title">
                 {taken.qty} × {part.description ?? part.code}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -288,7 +288,7 @@ function Where({ icon: Icon, title, big, small }: { icon: React.ElementType; tit
       <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-muted-foreground">
         <Icon className="size-4" /> {title}
       </p>
-      <p className={cn("mt-1 font-bold tracking-tight tabular-nums", big.length > 10 ? "text-3xl" : "text-5xl")}>{big}</p>
+      <p className={cn("mt-1 figure-lg", big.length > 10 && "text-2xl")}>{big}</p>
       {small && <p className="mt-2 text-sm text-muted-foreground">{small}</p>}
     </div>
   );

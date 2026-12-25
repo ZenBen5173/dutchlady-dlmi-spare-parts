@@ -156,9 +156,8 @@ export function OrdersList({ orders, suppliers, done }: { orders: OrderWithLines
           viewId={done ? "dlmi-orders-done" : "dlmi-orders-open"}
           onRowClick={(r) => open(r.id)}
           canChangeType={false}
-          searchable={rows.length > 8}
-          paginated={rows.length > 25}
-          pageSize={25}
+          layouts={["table", "board", "calendar"]}
+          hideSearch={rows.length <= 8}
           noTotals
           exportable="restock-orders"
         />
@@ -184,7 +183,7 @@ function OrderName({ row: r, link }: { row: RowLike; link?: boolean }) {
           <span className={name}>{r.title}</span>
         )}
         <span className="block truncate text-xs text-muted-foreground" title={r.codes}>
-          <span className="font-mono">{r.ref}</span> · {itemCount(r.order)}
+          <span className="tabular-nums">{r.ref}</span> · {itemCount(r.order)}
         </span>
       </span>
     </span>

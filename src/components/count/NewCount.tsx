@@ -288,7 +288,7 @@ export function NewCount() {
                           title={`Pick all ${ids.length} parts on ${shelf}`}
                         >
                           {shelf}
-                          <span className="block text-[10px] font-normal opacity-75">{ids.length} parts</span>
+                          <span className="block text-xs font-normal opacity-75">{ids.length} parts</span>
                         </button>
                         <div className="flex flex-wrap gap-1">
                           {[...bins].map(([bin, ps]) => {
@@ -307,7 +307,7 @@ export function NewCount() {
                                 className={cn("relative h-9 min-w-9 rounded-md border px-1.5 text-xs font-medium tabular-nums transition-colors", tone(bs))}
                               >
                                 {bs === "locked" ? <Lock className="mx-auto size-3.5" /> : slot}
-                                <span className="absolute -right-1 -top-1 rounded-full bg-foreground/80 px-1 text-[9px] leading-3.5 text-background">{ps.length}</span>
+                                <span className="absolute -right-1 -top-1 rounded-full bg-foreground/80 px-1 text-xs leading-4 text-background">{ps.length}</span>
                               </button>
                             );
                           })}

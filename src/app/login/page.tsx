@@ -101,14 +101,14 @@ export default function LoginPage() {
           <div className="flex items-center gap-4">
             <Logo size={72} />
             <div className="leading-tight">
-              <p className="text-lg font-bold">DLMI Spare Parts</p>
+              <p className="text-base font-semibold">DLMI Spare Parts</p>
               <p className="text-sm text-white/70">Dutch Lady Milk Industries</p>
             </div>
           </div>
         </motion.div>
 
         <div className="relative mt-auto mb-auto max-w-md pt-10 pb-40">
-          <motion.h2 {...rise(2)} className="text-4xl leading-[1.1] font-bold xl:text-5xl">
+          <motion.h2 {...rise(2)} className="text-4xl leading-[1.1] font-bold">
             The right spare part,
             <br />
             right when the line stops.
@@ -145,7 +145,7 @@ export default function LoginPage() {
           </motion.div>
 
           <>
-              <motion.h1 {...rise(1)} className="text-2xl font-bold text-[var(--dl-deep)] sm:text-3xl">
+              <motion.h1 {...rise(1)} className="text-2xl font-semibold text-[var(--dl-deep)]">
                 Welcome back
               </motion.h1>
 
@@ -204,7 +204,7 @@ export default function LoginPage() {
                 )}
 
                 <button
-                  className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--dl-blue)] text-[15px] font-semibold text-white shadow-lg shadow-[var(--dl-blue)]/30 transition-[background-color,transform] duration-150 hover:bg-[var(--dl-deep)] focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--dl-blue)] text-base font-semibold text-white shadow-lg shadow-[var(--dl-blue)]/30 transition-[background-color,transform] duration-150 hover:bg-[var(--dl-deep)] focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={busy}
                 >
                   {busy ? (
@@ -278,7 +278,7 @@ function OAuthButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`relative flex h-12 w-full items-center justify-center rounded-xl border text-[15px] font-semibold transition-[background-color,transform] duration-150 focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+      className={`relative flex h-12 w-full items-center justify-center rounded-xl border text-base font-semibold transition-[background-color,transform] duration-150 focus-visible:ring-4 focus-visible:ring-[var(--dl-blue)]/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
     >
       <span className="absolute left-5 grid size-6 place-items-center" aria-hidden>
         {icon}

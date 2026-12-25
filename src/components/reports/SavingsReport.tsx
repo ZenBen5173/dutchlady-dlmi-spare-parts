@@ -139,8 +139,8 @@ export function SavingsReport() {
           <>
             <div className="card flex flex-wrap items-center gap-x-3 gap-y-2 px-6 py-6">
               <p className="flex items-baseline gap-2.5">
-                <span className="font-display text-4xl font-semibold tracking-tight tabular-nums md:text-5xl">{rm(year)}</span>
-                <span className="text-lg text-muted-foreground">a year</span>
+                <span className="figure-lg">{rm(year)}</span>
+                <span className="text-base text-muted-foreground">a year</span>
               </p>
               <div className="flex gap-1.5 sm:ml-auto">
                 {main.some((s) => !s.allowed) && <StatusBadge status={APPROVAL} />}
@@ -148,7 +148,7 @@ export function SavingsReport() {
               </div>
             </div>
             {view === "table" ? (
-              <DataTable columns={columns} data={data} viewId="dlmi-savings" titleKey="name" onRowClick={(row) => router.push(`/parts/${(row as Row).id}`)} pageSize={25} paginated canChangeType={false} exportable="dlmi-savings" />
+              <DataTable columns={columns} data={data} viewId="dlmi-savings" titleKey="name" onRowClick={(row) => router.push(`/parts/${(row as Row).id}`)} canChangeType={false} exportable="dlmi-savings" />
             ) : (
               <>
                 {(main.length > 0 || more) && (

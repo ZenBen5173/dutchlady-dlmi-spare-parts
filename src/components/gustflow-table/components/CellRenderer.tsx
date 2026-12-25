@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import type { ColumnDef } from "../types";
+import { useContext, useState } from "react";
+import { CircleAlert } from "lucide-react";
+import type { ColumnDef, ColumnType, Display } from "../types";
 import { COLUMN_TYPE_REGISTRY } from "../columnTypes";
+import { drawAs, Currency } from "../looks";
+
+const WORDS_AS: Partial<Record<ColumnType, Display>> = {
+  url: "link",
+  email: "email",
+  phone: "phone",
+};
 
 interface CellRendererProps {
   column: ColumnDef;
@@ -14,10 +22,33 @@ interface CellRendererProps {
   isTitleColumn?: boolean;
 }
 
-export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick, isTitleColumn }: CellRendererProps) {
+export function CellRenderer({
+  column,
+  value,
+  row,
+  isWrapped,
+  onEdit,
+  onRowClick,
+  isTitleColumn,
+}: CellRendererProps) {
+  const currency = useContext(Currency);
   const [editing, setEditing] = useState(false);
   const typeDef = COLUMN_TYPE_REGISTRY[column.type];
   const editable = (column.editable ?? typeDef.defaultEditable) && !!onEdit;
+
+  // A blank here would look like missing data, so it says that there is a value and which.
+  const old = column.unfit?.(row);
+  if (old !== undefined)
+    return (
+      <div
+        title={`The value is: ${old}`}
+        className="flex min-w-0 items-center gap-1.5 text-muted-foreground"
+      >
+        <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate text-xs">Does not fit</span>
+        <span className="sr-only">, the value is {old}</span>
+      </div>
+    );
 
   // ID column — the prefix lives on the column, which the type registry
   // cannot see either. Rendered here so the stored value stays bare.
@@ -81,13 +112,20 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
     return (
       <div
         className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"}`}
-        onClick={(e) => { e.stopPropagation(); onRowClick(row); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRowClick(row);
+        }}
       >
         <button
           type="button"
           className="max-w-full truncate rounded-sm text-left align-bottom font-medium text-[var(--foreground)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
         >
-          {s || <span className="text-[var(--muted-foreground)]">—</span>}
+          {/* A screen's own drawing of the title, such as a photo beside a name, stays inside the
+              button, so the row still opens from the keyboard. */}
+          {column.renderCell
+            ? column.renderCell(value, row)
+            : s || <span className="text-[var(--muted-foreground)]">—</span>}
         </button>
       </div>
     );
@@ -97,8 +135,14 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   // box is a step for nothing.
   if ((column.type === "boolean" || column.type === "checkbox") && editable) {
     return (
-      <div onClick={(e) => e.stopPropagation()}>
-        {typeDef.renderEditCell(value, (v) => onEdit!(v), () => {}, column.options)}
+      <div className="flex h-full items-center justify-center" onClick={(e) => e.stopPropagation()}>
+        {typeDef.renderEditCell(
+          value,
+          (v) => onEdit!(v),
+          () => {},
+          column.options,
+          column.label,
+        )}
       </div>
     );
   }
@@ -109,24 +153,30 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
       <div onClick={(e) => e.stopPropagation()}>
         {typeDef.renderEditCell(
           value,
-          (newValue) => { setEditing(false); onEdit!(newValue); },
+          (newValue) => {
+            setEditing(false);
+            onEdit!(newValue);
+          },
           () => setEditing(false),
-          column.options
+          column.options,
         )}
       </div>
     );
   }
 
   // Read-only mode
-  const content = column.renderCell ? column.renderCell(value, row) : typeDef.renderCell(value, row);
+  // A text that became a link is somebody's words, so only a real address may be one to click.
+  const display = column.display ?? (column.from && WORDS_AS[column.type]);
+  const content = display
+    ? drawAs({ ...column, display }, value, currency)
+    : column.renderCell
+      ? column.renderCell(value, row)
+      : typeDef.renderCell(value, row);
 
-  // Alignment: an explicit column.align wins; otherwise numbers sit right, the rest left.
-  const alignText = column.align
-    ? column.align === "center" ? "text-center" : column.align === "right" ? "text-right" : "text-left"
-    : column.type === "number" ? "text-right" : "";
-  const alignJustify = column.align
-    ? column.align === "center" ? "justify-center" : column.align === "right" ? "justify-end" : "justify-start"
-    : column.type === "number" ? "justify-end" : "";
+  // An explicit column.align wins; otherwise numbers sit right and the rest left.
+  const align = column.align ?? (column.type === "number" ? "right" : "left");
+  const alignText = align === "center" ? "text-center" : align === "right" ? "text-right" : "";
+  const alignJustify = align === "center" ? "justify-center" : align === "right" ? "justify-end" : "";
   const tnum = column.type === "number" ? "tabular-nums" : "";
 
   if (editable) {
@@ -136,15 +186,26 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
     return (
       <div
         className={`flex items-center min-w-0 cursor-pointer ${alignJustify} ${tnum} ${isWrapped ? "whitespace-normal break-words" : ""}`}
-        onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditing(true);
+        }}
       >
         <span className={isWrapped ? "" : "truncate"}>{content}</span>
       </div>
     );
   }
 
+  // A tick sits in the middle of its column: on the left it reads as part of
+  // the next column's text, and the header's width puts it nowhere in particular.
+  if (column.type === "boolean" || column.type === "checkbox") {
+    return <div className="flex h-full min-w-0 items-center justify-center">{content}</div>;
+  }
+
   return (
-    <div className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"} ${alignText} ${tnum}`}>
+    <div
+      className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"} ${alignText} ${tnum}`}
+    >
       {content}
     </div>
   );

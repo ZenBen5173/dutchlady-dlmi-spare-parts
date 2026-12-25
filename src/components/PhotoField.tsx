@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ImageUp, Loader2 } from "lucide-react";
+import { Camera, Loader2 } from "lucide-react";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { removeAvatar, saveAvatar, useAvatarUrl } from "@/lib/avatars";
 import { errMsg } from "@/lib/utils";
@@ -42,8 +42,19 @@ export function PhotoField({ username, name }: { username: string; name: string 
       {picked ? (
         <Crop image={picked} busy={busy} onCancel={() => setPicked(null)} onSave={(photo) => run(() => saveAvatar(username, photo))} onError={setError} />
       ) : (
-        <div className="flex items-center gap-3">
-          <UserAvatar username={username} name={name} size={64} />
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            aria-label="Choose a photo"
+            className="group relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+          >
+            <UserAvatar username={username} name={name} size={80} />
+            <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              {busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" aria-hidden />}
+            </span>
+          </button>
           <input
             ref={input}
             type="file"
@@ -57,11 +68,11 @@ export function PhotoField({ username, name }: { username: string; name: string 
             }}
           />
           <button type="button" className="btn-secondary" disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <ImageUp className="size-4" />}
+            {busy && <Loader2 className="size-4 animate-spin" />}
             {uploaded ? "Change photo" : "Upload photo"}
           </button>
           {uploaded && (
-            <button type="button" className="text-sm text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => run(() => removeAvatar(username))}>
+            <button type="button" className="h-9 rounded-md px-3 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground active:scale-[0.97]" disabled={busy} onClick={() => run(() => removeAvatar(username))}>
               Remove
             </button>
           )}

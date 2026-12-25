@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCommand, partsHref } from "./command";
-import { callName, greetingFor } from "./greeting";
+import { callName, dayPart, pickGreeting } from "./greeting";
 
 const machines = [
   { id: 1, name: "A3S Filler" },
@@ -63,6 +63,8 @@ describe("greeting", () => {
     expect(callName({ full_name: "", username: "tech1" })).toBe("tech1");
   });
   it("follows the clock", () => {
-    expect([4, 5, 11, 12, 17, 18].map(greetingFor)).toEqual(["Good evening", "Good morning", "Good morning", "Good afternoon", "Good afternoon", "Good evening"]);
+    expect([4, 5, 11, 12, 17, 18, 21, 22].map(dayPart)).toEqual(["night", "morning", "morning", "afternoon", "afternoon", "evening", "evening", "night"]);
+    expect(pickGreeting(9, "Siti", () => 0)).toBe("Good morning, Siti");
+    expect(pickGreeting(9, "Siti", () => 0.99)).toBe("Good to see you, Siti");
   });
 });

@@ -40,10 +40,10 @@ const COLUMNS: ColumnDef[] = [
 
 /** The supplier's logo. Without one, the card shows parts they supply, or their first letter. */
 function Cover({ row }: { row: Row }) {
-  if (row.supplier.logo_path) return <SupplierLogo name={row.supplier.name} path={row.supplier.logo_path} className="size-full rounded-none p-6 text-5xl ring-0" />;
+  if (row.supplier.logo_path) return <SupplierLogo name={row.supplier.name} path={row.supplier.logo_path} className="size-full rounded-none p-6 text-4xl ring-0" />;
   if (!row.photos.length)
     return (
-      <span aria-hidden className="grid size-full place-items-center bg-[var(--indigo-3)] font-display text-5xl font-semibold text-[var(--indigo-11)]">
+      <span aria-hidden className="grid size-full place-items-center bg-[var(--indigo-3)] font-display text-4xl font-semibold text-[var(--indigo-11)]">
         {row.supplier.name.charAt(0).toUpperCase()}
       </span>
     );

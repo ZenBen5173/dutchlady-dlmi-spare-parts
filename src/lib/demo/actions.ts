@@ -1,5 +1,6 @@
 import { splitTake, type Box } from "../boxes";
 import { isBig, todo, type StockCountLine } from "../counts";
+import { machineWarnings, warningText, type MachineCheck, type WatchMove } from "../machineWatch";
 import { orderRef } from "../orders";
 import { derive, nextId, notify, task } from "./fill";
 import { QueryError, type Row } from "./query";
@@ -41,6 +42,17 @@ function moveBoxes(c: Ctx, m: Row, boxId: number | null) {
   else c.t.part_boxes.push({ id: nextId(c.t.part_boxes), part_id: m.part_id, received_on: m.created_at.slice(0, 10), qty_in: m.qty, qty_left: m.qty, source: m.note ?? m.reason, created_at: m.created_at });
 }
 
+/** Tells the person who took a part when that machine has now used far more of it than normal. Once, until it is checked. */
+function watchMachine(c: Ctx, m: Row) {
+  const find = (moves: Row[]) =>
+    machineWarnings(moves as WatchMove[], (c.t.machine_checks ?? []) as MachineCheck[]).find((w) => w.machine_id === m.machine_id && w.part_id === m.part_id);
+  const w = find(c.t.stock_movements);
+  if (!w || find(c.t.stock_movements.filter((x) => x !== m))) return;
+  const machine = c.t.machines.find((x) => x.id === m.machine_id);
+  const p = partOf(c, m.part_id);
+  c.changed("notifications", "INSERT", notify(c.t, c.me, "machine_check", `Check ${machine?.name ?? "the machine"}`, `${p.description ?? p.code}: ${warningText(w)}.`, "/reports?tab=machines"));
+}
+
 function move(c: Ctx, a: { part: number; type: string; qty: number; machine?: number | null; station?: number | null; reason?: string | null; note?: string | null; pending?: boolean; source?: string; box?: number | null; posting?: boolean }) {
   const p = partOf(c, a.part);
   if (a.type !== "count_adjust" && !(a.qty > 0)) fail("Quantity must be greater than 0");
@@ -64,6 +76,7 @@ function move(c: Ctx, a: { part: number; type: string; qty: number; machine?: nu
     if (!c.t.restock_tasks.some((x) => x.part_id === p.id && [...OPEN_TASK, "ordered"].includes(x.status))) c.changed("restock_tasks", "INSERT", task(c.t, p, "alerted", Date.now()));
     c.changed("notifications", "INSERT", notify(c.t, c.me, "out_of_stock", `Out of stock: ${p.code}`, `Order ${p.description ?? p.code} now.`, `/parts/${p.id}`));
   }
+  if (m.type === "take") watchMachine(c, m);
   c.changed("parts", "UPDATE", p);
   c.changed("stock_movements", "INSERT", m);
   return m;

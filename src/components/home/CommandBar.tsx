@@ -1,5 +1,4 @@
 "use client";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +10,7 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import { partsHref, parseCommand, type Command } from "@/lib/command";
 import { partIsClear } from "@/lib/partMatch";
 import { sendToQuickLog } from "@/lib/quickLogBus";
+import { rimRef } from "@/lib/rim-light";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part } from "@/lib/types";
 import { useSpeech } from "@/lib/useSpeech";
@@ -28,21 +28,6 @@ const ROLES: Record<string, Parameters<ReturnType<typeof useApp>["can"]>> = {
   "/admin/users": ["admin"],
   "/admin/settings": ["admin"],
 };
-
-// only Home needs the shader, and the box is usable before it arrives
-const MetalRim = dynamic(() => import("@/components/ui/metal-rim"), { ssr: false });
-
-/** False with reduced motion or without WebGL 2, where the box keeps its plain rim. */
-function useRim() {
-  const [rim, setRim] = useState(false);
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const gl = document.createElement("canvas").getContext("webgl2");
-    setRim(!!gl);
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  }, []);
-  return rim;
-}
 
 const VoiceBars = () => (
   <span className="flex h-4 items-center gap-0.5" aria-hidden>
@@ -93,7 +78,6 @@ export function CommandBar() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [draft, setDraft] = useState<DraftLine[] | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const rim = useRim();
   const canOrder = can("storekeeper", "buyer", "admin");
   const next = preview(parseCommand(text, machines, stations));
 
@@ -118,7 +102,7 @@ export function CommandBar() {
       return sendToQuickLog(c.text);
     }
     if (c.kind === "go" || c.kind === "list") {
-      const roles = ROLES[c.href];
+      const roles = ROLES[c.href.split("?")[0]];
       if (roles && !can(...roles)) return setAnswer({ text: `Your account can't open ${c.label}.`, hits: [], bad: true });
       return router.push(c.href);
     }
@@ -188,12 +172,12 @@ export function CommandBar() {
           if (e.target instanceof HTMLElement && !e.target.closest("button, a")) input.current?.focus();
         }}
         className={cn(
-          "relative overflow-hidden rounded-3xl bg-brand-200 p-1 shadow-[0_12px_48px_-12px_color-mix(in_oklab,var(--primary)_45%,transparent)] transition-shadow duration-300",
-          "focus-within:shadow-[0_16px_64px_-10px_color-mix(in_oklab,var(--primary)_65%,transparent)]",
+          "relative overflow-hidden rounded-3xl p-0.5 transition-shadow duration-300",
+          "focus-within:shadow-[0_12px_48px_-16px_color-mix(in_oklab,var(--primary)_55%,transparent)]",
         )}
       >
-        {rim && <MetalRim speed={speech.listening ? 1.2 : 0.4} />}
-        <div className="relative rounded-[1.25rem] bg-card p-3">
+        <span ref={rimRef} aria-hidden className="light-rim absolute inset-0" />
+        <div className="relative rounded-[1.375rem] bg-card p-3">
           <textarea
             ref={input}
             value={text}
@@ -215,10 +199,10 @@ export function CommandBar() {
               setAnswer(null);
             }}
             aria-label="Tell the system what you need"
-            placeholder={speech.listening ? "Say what you need" : "Type or say what you need"}
+            placeholder={speech.listening ? "Say what you need" : "Ask anything"}
             autoComplete="off"
             enterKeyHint="go"
-            className="block field-sizing-content max-h-60 min-h-20 w-full resize-none bg-transparent px-2.5 pt-2 text-base leading-7 outline-none placeholder:text-muted-foreground md:min-h-24 md:text-lg"
+            className="block field-sizing-content max-h-60 min-h-20 w-full resize-none bg-transparent px-2.5 pt-2 text-base outline-none placeholder:text-muted-foreground"
           />
           <div className="flex h-11 items-center gap-1.5">
             <div className="flex min-w-0 flex-1 items-center gap-2 pl-1 text-sm text-muted-foreground">
@@ -265,7 +249,12 @@ export function CommandBar() {
                 {speech.listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
               </button>
             )}
-            <button className="btn-primary size-11 shrink-0 rounded-full p-0" disabled={!next || busy || speech.listening} aria-label={next ?? "Go"}>
+            <button 
+              onClick={() => !next && input.current?.focus()}
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-foreground text-background transition-transform duration-200 outline-none hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:pointer-events-none disabled:opacity-50"
+              disabled={busy || speech.listening}
+              aria-label={next ?? "Send"}
+            >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5" />}
             </button>
           </div>

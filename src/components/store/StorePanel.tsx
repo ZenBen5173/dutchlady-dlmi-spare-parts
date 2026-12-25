@@ -65,7 +65,7 @@ export function BinCard({ code, parts, days, onOpen, onBack }: { days: Days; cod
     <>
       <Back onClick={onBack}>Back</Back>
       <div className="mb-3 flex items-end justify-between gap-3">
-        <h2 className="text-3xl font-bold tracking-tight tabular-nums">{code}</h2>
+        <h2 className="figure">{code}</h2>
         <span className="text-sm text-muted-foreground">
           {parts.length} {parts.length === 1 ? "part" : "parts"}
         </span>
@@ -91,12 +91,12 @@ export function PartCard({
       <div className="flex items-start gap-3">
         <PartImage path={part.image_path} className="size-20" />
         <div className="min-w-0">
-          <h2 className="line-clamp-3 leading-snug font-semibold">{nameOf(part)}</h2>
+          <h2 className="line-clamp-3 section-title leading-snug">{nameOf(part)}</h2>
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{part.code}</p>
         </div>
       </div>
       <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
-        <p className="text-3xl font-semibold tabular-nums">
+        <p className="figure">
           {part.qty_unknown ? "?" : part.qty_on_hand} <span className="text-sm font-normal text-muted-foreground">{part.unit}</span>
         </p>
         <div className="flex flex-col items-end gap-1">
@@ -107,7 +107,7 @@ export function PartCard({
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <MapPin className="size-4 text-muted-foreground" />
         {spots.map((s) => (
-          <button key={s} type="button" onClick={() => onBin(s)} title={`See everything in ${s}`} className="h-11 rounded-lg border border-border px-3 text-lg font-bold tabular-nums transition-colors hover:border-ring hover:bg-muted">
+          <button key={s} type="button" onClick={() => onBin(s)} title={`See everything in ${s}`} className="h-11 rounded-lg border border-border px-3 figure-sm transition-colors hover:border-ring hover:bg-muted">
             {s}
           </button>
         ))}

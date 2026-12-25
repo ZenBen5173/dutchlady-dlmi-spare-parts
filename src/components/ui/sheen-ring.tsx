@@ -140,7 +140,7 @@ export function SheenRing({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <p className="font-display text-3xl font-semibold tracking-tight whitespace-nowrap tabular-nums">{format(shown?.value ?? total)}</p>
+            <p className="figure whitespace-nowrap">{format(shown?.value ?? total)}</p>
             <p className="mx-auto max-w-24 text-xs leading-tight text-muted-foreground">{shown?.label ?? caption}</p>
           </motion.div>
         </div>

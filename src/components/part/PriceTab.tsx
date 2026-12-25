@@ -130,8 +130,6 @@ export function PriceTab({
           viewId="dlmi-part-prices"
           canChangeType={false}
           noTotals
-          paginated={entries.length > 25}
-          pageSize={25}
           exportable={`${part.code}-prices`}
           leading={
             editable && (
@@ -168,16 +166,16 @@ function Suggested({ fair, part, qty }: { fair: ReturnType<typeof fairPrice>; pa
   if (!fair)
     return (
       <div>
-        <h3 className="text-sm font-medium">Suggested price</h3>
+        <h3 className="item-title">Suggested price</h3>
         <p className="mt-1 text-sm text-muted-foreground">There is no price for this part yet, so there is nothing to base a suggestion on.</p>
       </div>
     );
   return (
     <div>
-      <h3 className="flex items-center gap-1.5 text-sm font-medium">
+      <h3 className="flex items-center gap-1.5 item-title">
         Suggested price {fair.estimated && <EstimateChip />}
       </h3>
-      <div className="mt-1 text-3xl font-semibold tabular-nums">
+      <div className="mt-1 figure">
         {fmtRM(fair.total)} <span className="text-sm font-normal text-muted-foreground">each</span>
       </div>
       {fair.low !== fair.high && (
@@ -236,7 +234,7 @@ function CheckPrice({
   const market = fair ? (withShipping ? landed(fair.base, fair.shipping, qty) : fair.base) : null;
   return (
     <div className="lg:border-l lg:border-border lg:pl-6">
-      <h3 className="text-sm font-medium">Is a new price worth it?</h3>
+      <h3 className="item-title">Is a new price worth it?</h3>
       <p className="mt-1 text-sm text-muted-foreground">Type in a quote to compare it.</p>
       <div className="mt-3 grid grid-cols-3 gap-2">
         <label>
@@ -323,7 +321,7 @@ function columns(orders: PartOrderLine[], supplierName: (id: number | null) => s
         return (
           <span className="flex min-w-0 items-center gap-1.5">
             {o && (
-              <Link href={`/purchasing/orders/${o.id}`} className="font-mono text-xs font-semibold whitespace-nowrap text-brand-600 hover:underline">
+              <Link href={`/purchasing/orders/${o.id}`} className="text-xs tabular-nums font-semibold whitespace-nowrap text-brand-600 hover:underline">
                 {docRef(o)}
               </Link>
             )}

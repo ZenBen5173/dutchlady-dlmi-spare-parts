@@ -142,7 +142,7 @@ export function AbcReport() {
                   <span className="mx-auto grid size-9 place-items-center rounded-full text-base font-semibold text-white" style={{ background: CLASS[g.c].tint }}>
                     {g.c}
                   </span>
-                  <span className="mt-3 block font-display text-3xl font-semibold tracking-tight tabular-nums md:text-4xl">{Math.round((g.value / total) * 100)}%</span>
+                  <span className="mt-3 block figure">{Math.round((g.value / total) * 100)}%</span>
                   <span className="mt-1 block text-sm text-muted-foreground">
                     {g.parts.toLocaleString()} {g.parts === 1 ? "part" : "parts"}
                   </span>
@@ -150,7 +150,7 @@ export function AbcReport() {
               ))}
             </div>
           </section>
-          <DataTable key={`${by}-${cls}`} columns={columns} data={data} viewId={`dlmi-abc2-${by}`} titleKey="name" onRowClick={(row) => router.push(`/parts/${(row as Row).id}`)} pageSize={25} paginated canChangeType={false} exportable={`dlmi-abc-${by}`} />
+          <DataTable key={`${by}-${cls}`} columns={columns} data={data} viewId={`dlmi-abc2-${by}`} titleKey="name" onRowClick={(row) => router.push(`/parts/${(row as Row).id}`)} canChangeType={false} exportable={`dlmi-abc-${by}`} />
         </>
       )}
     </div>

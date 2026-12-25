@@ -59,7 +59,7 @@ const COLUMNS: ColumnDef[] = [
       if (!r.orderStatus) return <span className="text-muted-foreground">—</span>;
       return (
         <Link href={`/purchasing/orders/${r.orderId}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 whitespace-nowrap text-brand-600 hover:underline">
-          <span className="font-mono text-xs font-semibold">{String(v)}</span>
+          <span className="text-xs tabular-nums font-semibold">{String(v)}</span>
           <span className={cn("chip", ORDER_STYLE[r.orderStatus])}>{ORDER_LABEL[r.orderStatus]}</span>
           <ChevronRight className="size-3.5" />
         </Link>
@@ -140,8 +140,8 @@ export function StockMovementTab({ part, moves, orders }: { part: Part; moves: M
         }}
         rowClassName={(row) => ((row as Row).orderId == null ? "cursor-default" : undefined)}
         canChangeType={false}
+        layouts={["table", "chart"]}
         noTotals
-        pageSize={25}
         exportable={`${part.code}-movements`}
       />
     </>

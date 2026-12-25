@@ -72,7 +72,7 @@ export function Counter({
             <span className="flex items-center gap-2">
               <Warehouse className="size-5 opacity-80" />
               <span className="text-xs uppercase tracking-wide opacity-80">Go to bin</span>
-              <span className="text-2xl font-bold tabular-nums">{p.bin ?? "—"}</span>
+              <span className="figure">{p.bin ?? "—"}</span>
             </span>
             <span className="text-xs tabular-nums opacity-80">
               {binParts.indexOf(line) + 1} of {binParts.length} in this bin
@@ -82,8 +82,8 @@ export function Counter({
           <div className="flex gap-4 p-4 sm:gap-5 sm:p-5">
             <PartImage path={p.image_path} className="size-28 rounded-2xl sm:size-44" />
             <div className="min-w-0 flex-1">
-              <p className="text-lg font-semibold leading-snug">{p.description ?? "(no description)"}</p>
-              <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{p.code}</p>
+              <p className="section-title leading-snug">{p.description ?? "(no description)"}</p>
+              <p className="mt-1 break-all text-sm tabular-nums text-muted-foreground">{p.code}</p>
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">Machine</dt>
                 <dd className="truncate">{machineName(p.machine_id)}</dd>

@@ -13,7 +13,7 @@ import { VIEWS, type Tables } from "./views";
 const TABLES = [
   "parts", "part_codes", "machines", "stations", "suppliers", "profiles", "stock_movements", "restock_tasks", "notifications", "stock_counts",
   "stock_count_lines", "purchase_orders", "purchase_order_lines", "part_prices", "part_documents", "calendar_events", "kits", "kit_parts",
-  "service_plans", "service_plan_parts", "warranty_claims", "procedures", "app_settings", "part_boxes",
+  "service_plans", "service_plan_parts", "warranty_claims", "procedures", "app_settings", "part_boxes", "machine_checks", "downtime_settings",
 ];
 /** Tables without an id, and the order to page through them. */
 const ORDER: Record<string, string> = { kit_parts: "kit_id,part_id", service_plan_parts: "plan_id,part_id", warranty_claims: "movement_id", app_settings: "key" };

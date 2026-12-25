@@ -263,6 +263,8 @@
   html, body { background: var(--background); color: var(--foreground); }
   body {
     font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: calc(1.25 / 0.875);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
   }
@@ -290,17 +292,33 @@
 }
 /* sign-in page fields (Dutch Lady blue focus) */
 @utility dl-input {
-  @apply h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-3 text-[15px] text-slate-900 outline-none transition-[border-color,box-shadow,background-color] placeholder:text-slate-400 hover:border-slate-300 focus:border-[var(--dl-blue)] focus:bg-white focus:ring-4 focus:ring-[var(--dl-blue)]/15;
+  @apply h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-3 text-base text-slate-900 outline-none transition-[border-color,box-shadow,background-color] placeholder:text-slate-400 hover:border-slate-300 focus:border-[var(--dl-blue)] focus:bg-white focus:ring-4 focus:ring-[var(--dl-blue)]/15;
 }
 @utility label {
   @apply mb-1 block text-xs font-medium text-muted-foreground;
 }
-/* Text sizes: page title 2xl, section title base, text sm, small print xs. */
+/* Text sizes, the same on every page (src/lib/textSizes.test.ts checks them):
+     xs 12 small print · sm 14 everything else, also when no size is given · base 16 section titles and big buttons
+     lg 18, 2xl 24 and 4xl 36 numbers (figure-sm, figure, figure-lg) · 2xl page titles · 4xl the greeting on Home
+   Use these names for titles and numbers, not a size of your own. */
 @utility page-title {
   @apply text-xl font-semibold tracking-tight md:text-2xl;
 }
 @utility section-title {
   @apply text-base font-semibold;
+}
+/* a title inside a card or section */
+@utility item-title {
+  @apply text-sm font-medium;
+}
+@utility figure-sm {
+  @apply text-lg font-semibold tabular-nums;
+}
+@utility figure {
+  @apply text-2xl font-semibold tracking-tight tabular-nums;
+}
+@utility figure-lg {
+  @apply text-4xl font-semibold tracking-tight tabular-nums;
 }
 @utility table-head {
   @apply border-b border-border text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase;
@@ -321,6 +339,34 @@
   0% { offset-distance: 0%; opacity: 0; }
   10%, 90% { opacity: 1; }
   100% { offset-distance: 100%; opacity: 0; }
+}
+
+/* Home's box: a thin rim, bright where the light falls and almost gone on the far side. From the component library's
+   Black & Gold in this app's blue. src/lib/rim-light.ts turns the light slowly with the mouse. */
+@property --rim-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: -0.55;
+}
+@property --rim-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: -0.55;
+}
+@utility light-rim {
+  --rim-1: var(--indigo-8);
+  --rim-2: var(--indigo-9);
+  background: radial-gradient(
+    85% 220% at calc(50% + var(--rim-x) * 65%) calc(50% + var(--rim-y) * 65%),
+    var(--rim-1),
+    var(--rim-2) 25%,
+    var(--rim-2) 55%,
+    color-mix(in oklab, var(--rim-2) 30%, var(--border))
+  );
+  @variant dark {
+    --rim-1: var(--indigo-11);
+    --rim-2: var(--indigo-10);
+  }
 }
 
 /* Home's command box while it listens */

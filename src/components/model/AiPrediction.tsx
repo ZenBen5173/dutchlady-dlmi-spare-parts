@@ -21,7 +21,7 @@ export function AiMark({ className }: { className?: string }) {
   return (
     <span
       title="From the prediction model"
-      className={cn("inline-flex items-center gap-0.5 rounded-md bg-violet-100 px-1 py-px text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200 ring-inset dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30", className)}
+      className={cn("inline-flex items-center gap-0.5 rounded-md bg-violet-100 px-1 py-px text-xs font-semibold text-violet-700 ring-1 ring-violet-200 ring-inset dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30", className)}
     >
       <Sparkles className="size-2.5" />
       AI
@@ -128,7 +128,7 @@ const fmtNum = (n: number) => (n >= 10 ? Math.round(n).toString() : n >= 1 ? n.t
 function Tile({ label, sub, children }: { label: string; sub?: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-muted px-3 py-2 text-center">
-      <div className="text-lg font-semibold tabular-nums">{children}</div>
+      <div className="figure-sm">{children}</div>
       {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
       <div className="mt-0.5 text-xs text-muted-foreground">{label}</div>
     </div>
@@ -172,7 +172,7 @@ export function ForecastChart({ moves, pred, unit }: { moves: Movement[]; pred: 
         )}
         <line x1={0} x2={total} y1={H} y2={H} strokeWidth={1} className="stroke-slate-300" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="relative mt-0.5 h-4 text-[10px] text-muted-foreground">
+      <div className="relative mt-0.5 h-4 text-xs text-muted-foreground">
         <span className="absolute left-0">12 weeks ago</span>
         <span className="absolute -translate-x-1/2" style={{ left: `${(x0 / total) * 100}%` }}>
           Today

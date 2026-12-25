@@ -2,13 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Lock } from "lucide-react";
+import { iconNames } from "@/components/ui/icon-registry";
 import {
   CHANGEABLE_COLUMN_TYPES,
   type ColumnDef,
+  type ColumnLook,
+  type ColumnLookChange,
   type ColumnType,
   type SortDir,
 } from "../types";
+import { DISPLAY_META, displaysOf } from "../looks";
+import { Button } from "@/components/ui/button";
 import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide";
 import { IconPicker } from "@/components/ui/icon-picker";
 import { cn } from "@/lib/utils";
@@ -62,9 +67,25 @@ export const TYPE_META: Record<string, { label: string; icon: string }> = {
   actions: { label: "Actions", icon: "mouse-pointer-click" },
 };
 
+/** A saved icon may be gone from a later version of the icon set. */
+const KNOWN = new Set<string>(iconNames);
+
 /** The icon a column shows: the one it was given, else its type's. */
 export function columnIconName(column: { type: string; icon?: string }): string {
-  return column.icon ?? TYPE_META[column.type]?.icon ?? "align-left";
+  const { icon } = column;
+  return icon && KNOWN.has(icon) ? icon : (TYPE_META[column.type]?.icon ?? "align-left");
+}
+
+/** The column's type in words, with how it is drawn when that is not the usual way. */
+export function columnTypeName(column: Pick<ColumnDef, "type" | "shownAs" | "display">): string {
+  const name = TYPE_META[column.type]?.label ?? "Text";
+  const as =
+    column.display === "plain"
+      ? undefined
+      : column.display
+        ? DISPLAY_META[column.display].as
+        : column.shownAs;
+  return as ? `${name}, shown as ${as}` : name;
 }
 
 /**
@@ -113,8 +134,19 @@ function Row({
 
 const Divider = () => <div className="my-1 h-px bg-[var(--border)]" />;
 
+export type GivenType = {
+  /** The types it can change to. */
+  to: ColumnType[];
+  /** Why it cannot change, or null. */
+  fixed: string | null;
+  /** null: the type in the code. */
+  onPick: (key: string, type: ColumnType | null) => void;
+};
+
 export interface PropertyMenuProps {
   column: ColumnDef;
+  /** Someone who may not change the table: the menu only says what the column is. */
+  locked?: boolean;
   sort: Array<{ key: string; dir: SortDir }>;
   toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
   /** Adds a rule for this column to the filter bar and opens it. */
@@ -124,6 +156,12 @@ export interface PropertyMenuProps {
   isGroupedBy: boolean;
   setGroupBy: (key: string | null) => void;
   toggleColumn: (key: string) => void;
+  /** What was changed for everyone about this column's look, and how to change it . */
+  look?: ColumnLook;
+  isTitle?: boolean;
+  onLook?: (key: string, change: ColumnLookChange) => void;
+  /** Only for someone who may give the column another type for everyone (ADR 0071). */
+  givenType?: GivenType;
   /** Absent when the consumer does not own its columns — the two rows that
    *  change a column rather than the view are then left out. */
   onRename?: (key: string, label: string) => void;
@@ -136,6 +174,7 @@ export interface PropertyMenuProps {
 
 export function PropertyMenu({
   column,
+  locked = false,
   sort,
   toggleSort,
   onFilterColumn,
@@ -144,16 +183,32 @@ export function PropertyMenu({
   isGroupedBy,
   setGroupBy,
   toggleColumn,
-  onRename,
+  look,
+  isTitle,
+  onLook,
+  givenType,
+  onRename: renameHere,
   onChangeType,
-  onSetIcon,
+  onSetIcon: setIconHere,
   onSetIdPrefix,
   onClose,
   anchorRef,
 }: PropertyMenuProps) {
+  // A name typed back to what the code says is no longer a change.
+  const onRename =
+    onLook && column.type !== "actions"
+      ? (key: string, label: string) =>
+          onLook(key, { label: label === column.ownLabel ? null : label })
+      : renameHere;
+  const onSetIcon =
+    onLook && column.type !== "actions"
+      ? (key: string, icon: string | undefined) => onLook(key, { icon: icon ?? null })
+      : setIconHere;
+  const displays = onLook && !isTitle ? displaysOf(column) : [];
+  const [full, setFull] = useState(String(column.barFull ?? 100));
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: 0, left: 0 });
-  const [pane, setPane] = useState<"root" | "type" | "sort" | "icon">("root");
+  const [pane, setPane] = useState<"root" | "type" | "sort" | "icon" | "display" | "bar">("root");
   const [name, setName] = useState(column.label);
   const [prefix, setPrefix] = useState(column.idPrefix ?? "");
 
@@ -168,8 +223,10 @@ export function PropertyMenu({
     function handleClick(e: MouseEvent) {
       const target = e.target as Node;
       if (
-        ref.current && !ref.current.contains(target) &&
-        anchorRef.current && !anchorRef.current.contains(target)
+        ref.current &&
+        !ref.current.contains(target) &&
+        anchorRef.current &&
+        !anchorRef.current.contains(target)
       ) {
         commitName();
         commitPrefix();
@@ -180,7 +237,8 @@ export function PropertyMenu({
       if (e.key !== "Escape") return;
       // Escape backs out of a submenu before it closes the menu, so a wrong
       // turn does not cost you the whole thing.
-      if (pane !== "root") setPane("root");
+      if (pane === "bar") setPane("display");
+      else if (pane !== "root") setPane("root");
       else onClose();
     }
     document.addEventListener("mousedown", handleClick);
@@ -202,8 +260,8 @@ export function PropertyMenu({
   }
 
   const entry = sort.find((s) => s.key === column.key);
-  const isSortable = column.sortable !== false && column.type !== "actions";
-  const isFilterable = column.filterable !== false && column.type !== "actions";
+  const isSortable = !locked && column.sortable !== false && column.type !== "actions";
+  const isFilterable = !locked && column.filterable !== false && column.type !== "actions";
 
   function sortAsc() {
     if (!entry) toggleSort(column.key);
@@ -233,28 +291,40 @@ export function PropertyMenu({
           <div className="flex items-center gap-2 px-0.5 pb-1.5">
             {/* The icon is a button, not a label: it is the only place to
                 choose one, and Notion puts it exactly here. */}
-            <button
-              type="button"
-              disabled={!onSetIcon}
-              onClick={() => setPane("icon")}
-              title={onSetIcon ? "Change icon" : undefined}
-              className="grid size-7 shrink-0 place-items-center rounded-md bg-accent/60 text-[var(--muted-foreground)] transition-colors enabled:hover:bg-accent enabled:hover:text-[var(--foreground)]"
-            >
-              <AnimatedLucide name={columnIconName(column) as never} size={16} />
-            </button>
-            <input
-              value={name}
-              autoFocus
-              disabled={!onRename}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  commitName();
-                  onClose();
-                }
-              }}
-              className="h-7 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-sm text-[var(--foreground)] outline-none transition-colors focus:border-primary disabled:opacity-60"
-            />
+            {onSetIcon ? (
+              <button
+                type="button"
+                onClick={() => setPane("icon")}
+                aria-label="Change icon"
+                title="Change icon"
+                className="grid size-7 shrink-0 place-items-center rounded-md bg-accent/60 text-[var(--muted-foreground)] transition-colors hover:bg-accent hover:text-[var(--foreground)]"
+              >
+                <AnimatedLucide name={columnIconName(column) as never} size={16} />
+              </button>
+            ) : (
+              <span className="grid size-7 shrink-0 place-items-center text-[var(--muted-foreground)]">
+                <AnimatedLucide name={columnIconName(column) as never} size={16} trigger="manual" />
+              </span>
+            )}
+            {onRename ? (
+              <input
+                value={name}
+                autoFocus
+                aria-label="Column name"
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    commitName();
+                    onClose();
+                  }
+                }}
+                className="h-7 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-sm text-[var(--foreground)] outline-none transition-colors focus:border-primary"
+              />
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--foreground)]">
+                {column.label}
+              </span>
+            )}
           </div>
 
           {/* ID columns carry a prefix, and it is the only thing about them
@@ -280,16 +350,48 @@ export function PropertyMenu({
             </div>
           )}
 
-          {onChangeType && (
+          {onChangeType || (givenType && !givenType.fixed) ? (
             <Row
               icon="refresh-cw"
-              label="Change type"
+              label={`Type: ${columnTypeName(column)}`}
               submenu
               onClick={() => setPane("type")}
             />
+          ) : displays.length > 0 ? null : (
+            <p className="flex items-center gap-1.5 px-2 pb-1 text-xs text-[var(--muted-foreground)]">
+              <Lock aria-hidden className="size-3 shrink-0" />
+              Type: {columnTypeName(column)}
+            </p>
+          )}
+          {givenType?.fixed && (
+            <p className="px-2 pb-1 text-xs text-[var(--muted-foreground)]">{givenType.fixed}</p>
+          )}
+          {displays.length > 0 && (givenType || !onChangeType) && (
+            <Row
+              icon="eye"
+              label={givenType && !givenType.fixed ? "Show as" : `Type: ${columnTypeName(column)}`}
+              submenu
+              onClick={() => setPane("display")}
+            />
           )}
 
-          <Divider />
+          {/* A table that owns its columns changes their type above, and how a value is drawn here. */}
+          {onChangeType && !givenType && displays.length > 0 && (
+            <Row icon="eye" label="Show as" submenu onClick={() => setPane("display")} />
+          )}
+
+          {onLook && look && (look.label ?? look.icon ?? look.display) && (
+            <Row
+              icon="undo-2"
+              label="Use the original"
+              onClick={() => {
+                onLook(column.key, { label: null, icon: null, display: null });
+                onClose();
+              }}
+            />
+          )}
+
+          {!locked && <Divider />}
 
           {/* An action, not a submenu. Filtering happens in one place now —
               the bar under the toolbar — and having a second, per-column
@@ -308,14 +410,12 @@ export function PropertyMenu({
           {isSortable && (
             <Row
               icon="arrow-down-up"
-              label={
-                entry ? `Sort — ${entry.dir === "asc" ? "A → Z" : "Z → A"}` : "Sort"
-              }
+              label={entry ? `Sort — ${entry.dir === "asc" ? "A → Z" : "Z → A"}` : "Sort"}
               submenu
               onClick={() => setPane("sort")}
             />
           )}
-          {column.type !== "actions" && (
+          {!locked && column.type !== "actions" && (
             <Row
               icon="rows-3"
               label={isGroupedBy ? "Stop grouping" : "Group"}
@@ -325,7 +425,7 @@ export function PropertyMenu({
               }}
             />
           )}
-          {column.type !== "actions" && (
+          {!locked && column.type !== "actions" && (
             <Row
               icon="wrap-text"
               label={isWrapped ? "Unwrap content" : "Wrap content"}
@@ -335,7 +435,7 @@ export function PropertyMenu({
               }}
             />
           )}
-          {column.type !== "actions" && (
+          {!locked && column.type !== "actions" && (
             <Row
               icon="eye-off"
               label="Hide"
@@ -353,7 +453,17 @@ export function PropertyMenu({
           <Row icon="chevron-left" label="Back" onClick={() => setPane("root")} />
           <Divider />
           <div className="max-h-[320px] overflow-y-auto">
-            {CHANGEABLE_COLUMN_TYPES.map((type) => {
+            {givenType && column.from && (
+              <Row
+                icon="undo-2"
+                label={`Use the original: ${TYPE_META[column.from.type]!.label}`}
+                onClick={() => {
+                  givenType.onPick(column.key, null);
+                  onClose();
+                }}
+              />
+            )}
+            {(givenType?.to ?? CHANGEABLE_COLUMN_TYPES).map((type) => {
               const meta = TYPE_META[type]!;
               const current = column.type === type;
               return (
@@ -361,7 +471,8 @@ export function PropertyMenu({
                   key={type}
                   type="button"
                   onClick={() => {
-                    onChangeType?.(column.key, type);
+                    if (!givenType) onChangeType?.(column.key, type);
+                    else if (!current) givenType.onPick(column.key, type);
                     onClose();
                   }}
                   className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-[var(--foreground)] transition-colors hover:bg-accent/60"
@@ -378,6 +489,73 @@ export function PropertyMenu({
             })}
           </div>
         </div>
+      )}
+
+      {pane === "display" && (
+        <div className="p-1.5">
+          <Row icon="chevron-left" label="Back" onClick={() => setPane("root")} />
+          <Divider />
+          <p className="px-2 py-1 text-xs text-[var(--muted-foreground)]">
+            Show as, for everyone. The value stays the same.
+          </p>
+          {displays.map((d) => (
+            <Row
+              key={d}
+              icon={DISPLAY_META[d].icon}
+              label={DISPLAY_META[d].label}
+              active={column.display === d}
+              submenu={d === "bar"}
+              onClick={() => {
+                if (d === "bar") return setPane("bar");
+                onLook!(column.key, { display: d });
+                onClose();
+              }}
+            />
+          ))}
+          {column.display && (
+            <>
+              <Divider />
+              <Row
+                icon="undo-2"
+                label="As it was"
+                onClick={() => {
+                  onLook!(column.key, { display: null });
+                  onClose();
+                }}
+              />
+            </>
+          )}
+        </div>
+      )}
+
+      {pane === "bar" && (
+        <form
+          className="space-y-2 p-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onLook!(column.key, { display: "bar", full: Number(full) });
+            onClose();
+          }}
+        >
+          <Row icon="chevron-left" label="Back" onClick={() => setPane("display")} />
+          <label className="block space-y-1 px-2 text-xs text-[var(--muted-foreground)]">
+            <span>A full bar means</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              autoFocus
+              value={full}
+              onChange={(e) => setFull(e.target.value)}
+              className="h-7 w-full rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-sm tabular-nums text-[var(--foreground)] outline-none transition-colors focus:border-primary"
+            />
+          </label>
+          <div className="px-2 pb-1">
+            <Button type="submit" size="sm" className="w-full" disabled={!(Number(full) > 0)}>
+              Show as a bar
+            </Button>
+          </div>
+        </form>
       )}
 
       {pane === "icon" && (
@@ -440,7 +618,6 @@ export function PropertyMenu({
           )}
         </div>
       )}
-
     </div>,
     document.body,
   );

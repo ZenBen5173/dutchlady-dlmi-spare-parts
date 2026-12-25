@@ -203,8 +203,6 @@ export default function UsersPage() {
         onRowClick={(row) => setEditing((row as UserRow).s)}
         loading={users === null}
         canChangeType={false}
-        pageSize={25}
-        paginated
         exportable="dlmi-users"
         emptyState={
           <div className="card px-6 py-12 text-center text-sm text-muted-foreground">

@@ -70,7 +70,8 @@ function fillParts(t: Tables) {
     if (p.unit_price == null) Object.assign(p, { unit_price: money(20 + c(5) * 300), price_estimated: true });
     if (HAS_WARRANTY.test(kind) || (!WEARS.test(kind) && c(6) < 0.35)) p.warranty_months ??= c(10) < 0.7 ? 12 : 24;
     if (AGES.test(kind)) p.shelf_life_months ??= c(7) < 0.5 ? 36 : 60;
-    if (!critical) p.is_critical = p.unit_price > 400 && c(8) < 0.18;
+    // a machine can't run without some of its wear parts either, however little they cost
+    if (!critical) p.is_critical = (p.unit_price > 400 && c(8) < 0.18) || (WEARS.test(kind) && c(13) < 0.06);
     if (!sourced && !p.is_food_contact) {
       if (/bearing|belt|fastener/i.test(kind)) p.sourcing = "generic_ok";
       else if (/o-ring|sensor|spring|hose/i.test(kind)) p.sourcing = "equivalent_ok";
@@ -171,7 +172,8 @@ function usage(t: Tables, me: Row, now: number) {
   const pending = rest.filter((p) => !once(p)).slice(0, 2);
   for (const part of rest) {
     if (pending.includes(part) || rnd() < 0.12) continue;
-    const times = once(part) ? 1 : 1 + Math.floor(rnd() * 4);
+    // at least two, so there is a normal pace to compare with (machineWatch.ts)
+    const times = once(part) ? 1 : 2 + Math.floor(rnd() * 3);
     for (let i = 0; i < times; i++)
       // a single take last week would read as one a month, so those lie further back
       events.push({ part, at: shift(times === 1 ? between(45, 364) : ((i + rnd()) / times) * 364), qty: -1, type: "take", reason: REASONS[Math.floor(rnd() * REASONS.length)], who: tech() });

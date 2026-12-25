@@ -83,7 +83,7 @@ function Report() {
 
       <header className="mb-4 border-b-2 border-slate-900 pb-3">
         <div className="text-xs font-semibold tracking-widest text-slate-500 uppercase">Dutch Lady Milk Industries · Engineering Store</div>
-        <h1 className="text-2xl font-bold">Spare parts movement audit report</h1>
+        <h1 className="text-2xl font-semibold">Spare parts movement audit report</h1>
         <div className="mt-1 grid grid-cols-2 gap-x-6 text-sm sm:grid-cols-4">
           <div>
             <span className="text-slate-500">Period:</span> {period}
@@ -108,19 +108,19 @@ function Report() {
           <section className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
             <div className="rounded-lg border border-slate-300 p-2">
               <div className="text-xs text-slate-500">Movements</div>
-              <div className="text-xl font-bold">{rows.length}</div>
+              <div className="figure">{rows.length}</div>
             </div>
             {[...summary.entries()].map(([t, s]) => (
               <div key={t} className="rounded-lg border border-slate-300 p-2">
                 <div className="text-xs text-slate-500">{TYPE_LABEL[t] ?? t}</div>
-                <div className="text-xl font-bold">
+                <div className="figure">
                   {s.units} <span className="text-xs font-normal text-slate-500">units / {s.n}</span>
                 </div>
               </div>
             ))}
           </section>
 
-          <table className="w-full border-collapse text-[11px]">
+          <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="border-y border-slate-900 text-left">
                 <th className="py-1 pr-2">Date / time</th>
@@ -138,7 +138,7 @@ function Report() {
                 <tr key={r.id} className="border-b border-slate-200 align-top" style={{ breakInside: "avoid" }}>
                   <td className="py-1 pr-2 whitespace-nowrap">{fmtDate(r.created_at, true)}</td>
                   <td className="py-1 pr-2">
-                    <div className="font-mono">{r.parts.code}</div>
+                    <div className="tabular-nums">{r.parts.code}</div>
                     <div className="text-slate-500">{r.parts.description}</div>
                   </td>
                   <td className="py-1 pr-2 whitespace-nowrap">

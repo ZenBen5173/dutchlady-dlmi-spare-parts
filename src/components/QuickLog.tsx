@@ -393,7 +393,7 @@ export function QuickLog() {
                 </button>
               </form>
               {speech.error && <p className="mt-1.5 text-xs text-red-600">{speech.error}</p>}
-              <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+              <p className="mt-1.5 text-center text-xs text-muted-foreground">
                 Prefer a form?{" "}
                 <Link href="/parts" onClick={() => setOpen(false)} className="underline hover:text-foreground">
                   Pick parts in the catalogue
@@ -702,7 +702,8 @@ function BotButton({ open, reduce, onClick }: { open: boolean; reduce: boolean; 
                       key={`z${k}`}
                       x={50 + k * 5}
                       y={12 - k * 4}
-                      className="fill-brand-500 text-[9px] font-bold"
+                      fontSize={9}
+                      className="fill-brand-500 font-bold"
                       initial={{ opacity: 0, y: 4 }}
                       animate={{ opacity: [0, 1, 0], y: [4, -6] }}
                       exit={{ opacity: 0 }}
@@ -806,8 +807,8 @@ function DraftCard({
           >
             <PartImage path={c.image_path} className="aspect-square w-full rounded-lg" />
             <span className="line-clamp-2 text-xs leading-snug font-medium">{c.description ?? c.code}</span>
-            <span className="truncate text-[11px] text-slate-500">{c.code}</span>
-            <span className={cn("text-[11px]", c.qty_unknown || c.qty_on_hand === 0 ? "text-red-600" : "text-emerald-700")}>
+            <span className="truncate text-xs text-slate-500">{c.code}</span>
+            <span className={cn("text-xs", c.qty_unknown || c.qty_on_hand === 0 ? "text-red-600" : "text-emerald-700")}>
               {c.qty_unknown ? "Qty unknown" : `${c.qty_on_hand} in stock`}
             </span>
           </button>

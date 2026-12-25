@@ -8,17 +8,8 @@ import { CursorCard } from "@/components/ui/cursor-card";
 import { Tag, tagColorFor, tagLabel } from "@/components/ui/tag";
 import type { TagOption } from "@/components/ui/tag-select";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Avatar } from "./shims";
 // The badge shims these columns used are gone — status, priority, role and
 // badge all render as tags now.
@@ -30,10 +21,6 @@ import type { ColumnType, FilterOperator, SelectOption } from "./types";
 const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar), { ssr: false });
 const TagSelect = dynamic(() => import("@/components/ui/tag-select").then((m) => m.TagSelect), { ssr: false });
 
-// --- Filter types ---
-
-export type FilterType = "text" | "select" | "date-range" | "toggle" | "none";
-
 // --- Type entry ---
 
 export interface ColumnTypeEntry {
@@ -43,18 +30,20 @@ export interface ColumnTypeEntry {
     value: unknown,
     onCommit: (newValue: unknown) => void,
     onCancel: () => void,
-    options?: SelectOption[]
+    options?: SelectOption[],
+    /** The column's name, for a control that has no text of its own. */
+    label?: string,
   ) => ReactNode;
-  sortFn: (a: unknown, b: unknown) => number;
-  filterType: FilterType;
-  matchesFilter: (cellValue: unknown, filterValue: string | string[]) => boolean;
-  matchesSearch: (cellValue: unknown, query: string) => boolean;
+  /** What the cell sorts by, worked out once per row. Text compares as people read it, numbers as numbers. */
+  sortValue: (value: unknown) => string | number;
+  /** The words a search looks through; '' when the cell has none. */
+  searchText: (value: unknown) => string;
 }
 
 // --- Helpers ---
 
 /** The text a cell stands for: a person's name, a file's name, a list joined — never "[object Object]". */
-function toString(v: unknown): string {
+export function toString(v: unknown): string {
   if (v == null) return "";
   if (Array.isArray(v)) return v.map(toString).filter(Boolean).join(", ");
   if (typeof v === "object") {
@@ -62,10 +51,6 @@ function toString(v: unknown): string {
     return String(o.name ?? o.title ?? o.label ?? o.value ?? "");
   }
   return String(v);
-}
-
-function defaultSearch(v: unknown, q: string): boolean {
-  return toString(v).toLowerCase().includes(q);
 }
 
 /**
@@ -82,8 +67,10 @@ function defaultSearch(v: unknown, q: string): boolean {
  */
 const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-function strCompare(a: unknown, b: unknown): number {
-  return COLLATOR.compare(toString(a), toString(b));
+/** Compares two sort values: text the way people order it ("Item 2" before "Item 10"), numbers as numbers. */
+export function compareValues(a: string | number, b: string | number): number {
+  if (typeof a === "string" && typeof b === "string") return COLLATOR.compare(a, b);
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
@@ -262,9 +249,7 @@ function PersonCell({ people }: { people: Person[] }) {
         </div>
 
         {/* One person gets their name in the row; a crowd would not fit. */}
-        {people.length === 1 && (
-          <span className="truncate text-sm">{people[0]!.name}</span>
-        )}
+        {people.length === 1 && <span className="truncate text-sm">{people[0]!.name}</span>}
       </div>
     </TooltipProvider>
   );
@@ -280,7 +265,7 @@ function PersonCell({ people }: { people: Person[] }) {
  */
 const DATE_PARTS = /^(\d{4})-(\d{2})-(\d{2})/;
 
-function toLocalDate(value: unknown): Date | undefined {
+export function toLocalDate(value: unknown): Date | undefined {
   if (value == null || value === "") return undefined;
   const raw = String(value);
   const parts = DATE_PARTS.exec(raw);
@@ -340,23 +325,33 @@ export function makeMatcher(
   const dated = type === "date" || type === "created_time" || type === "last_edited_time";
 
   if (numeric || dated) {
-    const target = numeric ? Number(wanted) : new Date(wanted).getTime();
+    // Dates compare by the day they name: a moment on the 1st is not after the 1st.
+    const target = numeric ? Number(wanted) : (toLocalDate(wanted)?.getTime() ?? NaN);
     if (!Number.isFinite(target)) return () => false;
     // A blank cell is not 0, and not a date: it matches no comparison.
     const valueOf = numeric
       ? (v: unknown) => (v == null || v === "" ? NaN : Number(v))
-      : (v: unknown) => (v == null || v === "" ? NaN : new Date(String(v)).getTime());
+      : (v: unknown) => toLocalDate(v)?.getTime() ?? NaN;
 
     switch (op) {
       case "is":
         return dated ? (v) => sameDay(v, wanted) : (v) => valueOf(v) === target;
       case "is_not":
         return dated ? (v) => !sameDay(v, wanted) : (v) => valueOf(v) !== target;
-      case "gt": case "after": return (v) => valueOf(v) > target;
-      case "gte": case "on_or_after": return (v) => valueOf(v) >= target;
-      case "lt": case "before": return (v) => valueOf(v) < target;
-      case "lte": case "on_or_before": return (v) => valueOf(v) <= target;
-      default: return () => true;
+      case "gt":
+      case "after":
+        return (v) => valueOf(v) > target;
+      case "gte":
+      case "on_or_after":
+        return (v) => valueOf(v) >= target;
+      case "lt":
+      case "before":
+        return (v) => valueOf(v) < target;
+      case "lte":
+      case "on_or_before":
+        return (v) => valueOf(v) <= target;
+      default:
+        return () => true;
     }
   }
 
@@ -364,18 +359,26 @@ export function makeMatcher(
   // otherwise "small" would match "small_task" and nothing else would behave.
   const listed = type === "multi_select";
   const members = (v: unknown) =>
-    Array.isArray(v) || (listed && v != null && v !== "") ? toValues(v).map((x) => x.toLowerCase()) : null;
+    Array.isArray(v) || (listed && v != null && v !== "")
+      ? toValues(v).map((x) => x.toLowerCase())
+      : null;
   const text = (v: unknown) => toString(v).toLowerCase().trim();
 
   switch (op) {
     case "is":
       return (v) => members(v)?.includes(wanted) ?? text(v) === wanted;
     case "is_not":
-      return (v) => { const m = members(v); return m ? !m.includes(wanted) : text(v) !== wanted; };
+      return (v) => {
+        const m = members(v);
+        return m ? !m.includes(wanted) : text(v) !== wanted;
+      };
     case "contains":
       return (v) => members(v)?.includes(wanted) ?? text(v).includes(wanted);
     case "not_contains":
-      return (v) => { const m = members(v); return m ? !m.includes(wanted) : !text(v).includes(wanted); };
+      return (v) => {
+        const m = members(v);
+        return m ? !m.includes(wanted) : !text(v).includes(wanted);
+      };
     case "starts_with":
       return (v) => text(v).startsWith(wanted);
     case "ends_with":
@@ -403,10 +406,15 @@ function textContains(v: unknown, f: string | string[]): boolean {
     .includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase());
 }
 
-function dateCompare(a: unknown, b: unknown): number {
-  const da = a == null || a === "" ? 0 : new Date(String(a)).getTime();
-  const db = b == null || b === "" ? 0 : new Date(String(b)).getTime();
-  return da - db;
+/** A blank or unreadable cell sorts before every number. */
+function numberOf(v: unknown): number {
+  const n = v == null || v === "" ? NaN : Number(v);
+  return Number.isNaN(n) ? -Infinity : n;
+}
+
+function timeOf(v: unknown): number {
+  const t = v == null || v === "" ? NaN : new Date(String(v)).getTime();
+  return Number.isNaN(t) ? 0 : t;
 }
 
 function dateInRange(v: unknown, f: string | string[]): boolean {
@@ -431,6 +439,14 @@ function prettyUrl(raw: string): string {
   }
 }
 
+/** The address a link may open: http or https only, so a stored javascript: address stays text. */
+export function webAddress(raw: string): string | null {
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[^/:]+:\d/.test(raw) ? raw : `https://${raw}`;
+  if (!URL.canParse(full)) return null;
+  const { protocol, href } = new URL(full);
+  return protocol === "https:" || protocol === "http:" ? href : null;
+}
+
 type CellFile = { url: string; name: string; image: boolean };
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i;
@@ -442,9 +458,7 @@ function toFiles(value: unknown): CellFile[] {
   return list
     .map((item) => {
       const url =
-        typeof item === "string"
-          ? item
-          : toString((item as Record<string, unknown>)?.url ?? "");
+        typeof item === "string" ? item : toString((item as Record<string, unknown>)?.url ?? "");
       if (!url) return null;
       const named =
         typeof item === "object" && item !== null
@@ -492,11 +506,7 @@ function FileChip({ file }: { file: CellFile }) {
     <>
       {file.image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={file.url}
-          alt=""
-          className="mb-2 h-auto w-full rounded-md object-cover"
-        />
+        <img src={file.url} alt="" className="mb-2 h-auto w-full rounded-md object-cover" />
       ) : (
         // Nothing to show for a file with no picture, so the card says what
         // it is instead of rendering a broken image.
@@ -504,9 +514,7 @@ function FileChip({ file }: { file: CellFile }) {
           <Paperclip className="size-6" />
         </span>
       )}
-      <p className="m-0 truncate text-xs text-neutral-600 dark:text-neutral-400">
-        {file.name}
-      </p>
+      <p className="m-0 truncate text-xs text-neutral-600 dark:text-neutral-400">{file.name}</p>
     </>
   );
 
@@ -596,7 +604,7 @@ function TextEditCell({
  * second — and are written back in whichever shape they came in, so a column
  * does not silently change type the first time somebody edits it.
  */
-function toValues(value: unknown): string[] {
+export function toValues(value: unknown): string[] {
   if (value == null || value === "") return [];
   if (Array.isArray(value)) return value.map(toString).filter(Boolean);
   return toString(value)
@@ -621,9 +629,7 @@ function TagCell({ value, options }: { value: unknown; options?: SelectOption[] 
   const raw = toString(value);
   if (!raw) return null;
   const option = options?.find((o) => o.value === raw);
-  return (
-    <Tag color={tagColorFor(raw)}>{option?.label ?? tagLabel(raw)}</Tag>
-  );
+  return <Tag color={tagColorFor(raw)}>{option?.label ?? tagLabel(raw)}</Tag>;
 }
 
 /**
@@ -819,16 +825,15 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       const s = toString(value);
       if (!s) return <span className="text-[var(--muted-foreground)]">—</span>;
       // Title styling only — navigation handled by DataTable's onRowClick + titleKey
-      return <span className="font-medium text-[var(--foreground)] hover:underline cursor-pointer">{s}</span>;
+      return (
+        <span className="font-medium text-[var(--foreground)] hover:underline cursor-pointer">
+          {s}
+        </span>
+      );
     },
     renderEditCell: () => null,
-    sortFn: strCompare,
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      toString(v)
-        .toLowerCase()
-        .includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase()),
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   text: {
@@ -844,8 +849,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         defaultValue={toString(value)}
         autoFocus
         onBlur={(e) => {
-        // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
-        if (e.target.dataset.done) return;
+          // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
+          if (e.target.dataset.done) return;
           if (e.target.value !== toString(value)) onCommit(e.target.value);
           else onCancel();
         }}
@@ -858,13 +863,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         className={INPUT_CLASS}
       />
     ),
-    sortFn: strCompare,
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      toString(v)
-        .toLowerCase()
-        .includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase()),
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   number: {
@@ -873,11 +873,7 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       if (value == null || value === "")
         return <span className="text-[var(--muted-foreground)]">—</span>;
       const n = Number(value);
-      return (
-        <span className="tabular-nums">
-          {isNaN(n) ? String(value) : n.toLocaleString()}
-        </span>
-      );
+      return <span className="tabular-nums">{isNaN(n) ? String(value) : n.toLocaleString()}</span>;
     },
     renderEditCell: (value, onCommit, onCancel) => (
       <input
@@ -885,20 +881,16 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         defaultValue={value != null ? String(value) : ""}
         autoFocus
         onBlur={(e) => {
-        // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
-        if (e.target.dataset.done) return;
-          const num =
-            e.target.value.trim() === "" ? null : Number(e.target.value);
+          // Enter or Escape already decided; the blur that follows as the input goes must not decide again.
+          if (e.target.dataset.done) return;
+          const num = e.target.value.trim() === "" ? null : Number(e.target.value);
           if (num !== value) onCommit(num);
           else onCancel();
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === "Escape") e.currentTarget.dataset.done = "1";
           if (e.key === "Enter") {
-            const num =
-              e.currentTarget.value.trim() === ""
-                ? null
-                : Number(e.currentTarget.value);
+            const num = e.currentTarget.value.trim() === "" ? null : Number(e.currentTarget.value);
             onCommit(num);
           }
           if (e.key === "Escape") onCancel();
@@ -907,20 +899,13 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         className={`${NUMBER_INPUT_CLASS} text-right tabular-nums`}
       />
     ),
-    sortFn: (a, b) => {
-      const na = a == null ? -Infinity : Number(a);
-      const nb = b == null ? -Infinity : Number(b);
-      return na - nb;
-    },
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      toString(v) === toString(Array.isArray(f) ? f[0] : f),
-    matchesSearch: defaultSearch,
+    sortValue: numberOf,
+    searchText: toString,
   },
 
   status: {
     defaultEditable: true,
-    renderCell: (value) => <TagCell value={value} />,
+    renderCell: (value, _row) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell
         value={value}
@@ -930,14 +915,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         fallback={TASK_STATUSES}
       />
     ),
-    sortFn: (a, b) => {
-      const ai = STATUS_ORDER[toString(a)] ?? 999;
-      const bi = STATUS_ORDER[toString(b)] ?? 999;
-      return ai - bi;
-    },
-    filterType: "select",
-    matchesFilter: multiOptionFilter,
-    matchesSearch: defaultSearch,
+    sortValue: (v) => STATUS_ORDER[toString(v)] ?? 999,
+    searchText: toString,
   },
 
   date: {
@@ -950,39 +929,27 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderEditCell: (value, onCommit, onCancel) => (
       <DateEditCell value={value} onCommit={onCommit} onCancel={onCancel} />
     ),
-    sortFn: (a, b) => {
-      const da = a == null || a === "" ? 0 : new Date(String(a)).getTime();
-      const db = b == null || b === "" ? 0 : new Date(String(b)).getTime();
-      return da - db;
-    },
-    filterType: "date-range",
-    matchesFilter: (v, f) => {
-      if (v == null) return false;
-      const d = new Date(String(v)).getTime();
-      const fv = Array.isArray(f) ? f : [f];
-      if (fv.length === 2 && fv[0] && fv[1])
-        return (
-          d >= new Date(fv[0]).getTime() && d <= new Date(fv[1]).getTime()
-        );
-      if (fv[0]) return d >= new Date(fv[0]).getTime();
-      return true;
-    },
-    matchesSearch: defaultSearch,
+    sortValue: timeOf,
+    searchText: toString,
   },
 
   boolean: {
     defaultEditable: true,
     renderCell: (value) => (
-      <Checkbox
-        checked={Boolean(value)}
-        animateIn={false}
-        tabIndex={-1}
-        aria-hidden
-        className="pointer-events-none"
-      />
+      <>
+        <Checkbox
+          checked={Boolean(value)}
+          animateIn={false}
+          tabIndex={-1}
+          aria-hidden
+          className="pointer-events-none"
+        />
+        <span className="sr-only">{value ? "Yes" : "No"}</span>
+      </>
     ),
-    renderEditCell: (value, onCommit) => (
+    renderEditCell: (value, onCommit, _onCancel, _options, label) => (
       <Checkbox
+        aria-label={label}
         checked={Boolean(value)}
         onCheckedChange={(v) => onCommit(v === true)}
         onClick={(e) => e.stopPropagation()}
@@ -992,45 +959,30 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         className="cursor-pointer"
       />
     ),
-    sortFn: (a, b) => (a ? 1 : 0) - (b ? 1 : 0),
-    filterType: "toggle",
-    matchesFilter: (v, f) => {
-      const fv = Array.isArray(f) ? f[0] : f;
-      return fv === "true" ? Boolean(v) : !v;
-    },
-    matchesSearch: () => false,
+    sortValue: (v) => (v ? 1 : 0),
+    searchText: () => "",
   },
 
   badge: {
     defaultEditable: true,
-    renderCell: (value) => <TagCell value={value} />,
+    renderCell: (value, _row) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell value={value} onCommit={onCommit} onCancel={onCancel} options={options} />
     ),
-    sortFn: strCompare,
-    filterType: "select",
-    matchesFilter: multiOptionFilter,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   person: {
     defaultEditable: false,
     renderCell: (value) => {
       const people = toPeople(value);
-      if (people.length === 0)
-        return <span className="text-[var(--muted-foreground)]">—</span>;
+      if (people.length === 0) return <span className="text-[var(--muted-foreground)]">—</span>;
       return <PersonCell people={people} />;
     },
     renderEditCell: () => null,
-    sortFn: (a, b) =>
-      COLLATOR.compare(getPersonName(a), getPersonName(b)),
-    filterType: "text",
-    matchesFilter: (v, f) => {
-      const name = getPersonName(v).toLowerCase();
-      const fv = toString(Array.isArray(f) ? f[0] : f).toLowerCase();
-      return name.includes(fv);
-    },
-    matchesSearch: (v, q) => getPersonName(v).toLowerCase().includes(q),
+    sortValue: getPersonName,
+    searchText: getPersonName,
   },
 
   department: {
@@ -1057,18 +1009,15 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         multiple
       />
     ),
-    sortFn: strCompare,
-    filterType: "select",
-    matchesFilter: multiOptionFilter,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   record: {
     defaultEditable: false,
     renderCell: (value) => {
       const title = getRecordTitle(value);
-      if (!title)
-        return <span className="text-[var(--muted-foreground)]">—</span>;
+      if (!title) return <span className="text-[var(--muted-foreground)]">—</span>;
       return (
         <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-sm whitespace-nowrap bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">
           {title}
@@ -1076,19 +1025,13 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       );
     },
     renderEditCell: () => null,
-    sortFn: (a, b) =>
-      COLLATOR.compare(getRecordTitle(a), getRecordTitle(b)),
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      getRecordTitle(v)
-        .toLowerCase()
-        .includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase()),
-    matchesSearch: (v, q) => getRecordTitle(v).toLowerCase().includes(q),
+    sortValue: getRecordTitle,
+    searchText: getRecordTitle,
   },
 
   priority: {
     defaultEditable: true,
-    renderCell: (value) => <TagCell value={value} />,
+    renderCell: (value, _row) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell
         value={value}
@@ -1098,19 +1041,13 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         fallback={PRIORITIES}
       />
     ),
-    sortFn: (a, b) => {
-      const pa = PRIORITY_ORDER[toString(a)] ?? 999;
-      const pb = PRIORITY_ORDER[toString(b)] ?? 999;
-      return pa - pb;
-    },
-    filterType: "select",
-    matchesFilter: multiOptionFilter,
-    matchesSearch: defaultSearch,
+    sortValue: (v) => PRIORITY_ORDER[toString(v)] ?? 999,
+    searchText: toString,
   },
 
   role: {
     defaultEditable: true,
-    renderCell: (value) => <TagCell value={value} />,
+    renderCell: (value, _row) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell
         value={value}
@@ -1120,10 +1057,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         fallback={ROLES}
       />
     ),
-    sortFn: strCompare,
-    filterType: "select",
-    matchesFilter: multiOptionFilter,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   // --- Notion's remaining property types ---------------------------------
@@ -1135,16 +1070,20 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     // rather than as "not ticked", and neither shape invites the click that
     // the column is entirely about.
     renderCell: (value) => (
-      <Checkbox
-        checked={Boolean(value)}
-        animateIn={false}
-        tabIndex={-1}
-        aria-hidden
-        className="pointer-events-none"
-      />
+      <>
+        <Checkbox
+          checked={Boolean(value)}
+          animateIn={false}
+          tabIndex={-1}
+          aria-hidden
+          className="pointer-events-none"
+        />
+        <span className="sr-only">{value ? "Yes" : "No"}</span>
+      </>
     ),
-    renderEditCell: (value, onCommit) => (
+    renderEditCell: (value, onCommit, _onCancel, _options, label) => (
       <Checkbox
+        aria-label={label}
         checked={Boolean(value)}
         onCheckedChange={(v) => onCommit(v === true)}
         onClick={(e) => e.stopPropagation()}
@@ -1154,28 +1093,19 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         className="cursor-pointer"
       />
     ),
-    sortFn: (a, b) => (a ? 1 : 0) - (b ? 1 : 0),
-    filterType: "toggle",
-    matchesFilter: (v, f) => {
-      const fv = Array.isArray(f) ? f[0] : f;
-      return fv === "true" ? Boolean(v) : !v;
-    },
-    matchesSearch: () => false,
+    sortValue: (v) => (v ? 1 : 0),
+    searchText: () => "",
   },
-
-
 
   /** Single select. A tag, and the picker that chooses it. */
   select: {
     defaultEditable: true,
-    renderCell: (value) => <TagCell value={value} />,
+    renderCell: (value, _row) => <TagCell value={value} />,
     renderEditCell: (value, onCommit, onCancel, options) => (
       <TagEditCell value={value} onCommit={onCommit} onCancel={onCancel} options={options} />
     ),
-    sortFn: strCompare,
-    filterType: "select",
-    matchesFilter: multiOptionFilter,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   /** Several tags at once. */
@@ -1203,16 +1133,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
         multiple
       />
     ),
-    sortFn: strCompare,
-    filterType: "select",
-    matchesFilter: (v, f) => {
-      const values = toValues(v);
-      const wanted = Array.isArray(f) ? f : [f];
-      // A row matches if it carries any of the chosen tags — the alternative,
-      // demanding all of them, makes a two-tag filter return almost nothing.
-      return wanted.some((w) => values.includes(toString(w)));
-    },
-    matchesSearch: (v, q) => toValues(v).some((x) => x.toLowerCase().includes(q)),
+    sortValue: toString,
+    searchText: (v) => toValues(v).join("\n"),
   },
 
   /** Attachments. Images show as thumbnails, everything else as a chip. */
@@ -1229,21 +1151,17 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
             <FileChip key={`${file.url}-${i}`} file={file} />
           ))}
           {files.length > 4 && (
-            <span className="text-xs text-[var(--muted-foreground)]">
-              +{files.length - 4}
-            </span>
+            <span className="text-xs text-[var(--muted-foreground)]">+{files.length - 4}</span>
           )}
         </span>
       );
     },
     renderEditCell: () => null,
-    sortFn: (a, b) => toFiles(a).length - toFiles(b).length,
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      toFiles(v).some((file) =>
-        file.name.toLowerCase().includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase()),
-      ),
-    matchesSearch: (v, q) => toFiles(v).some((file) => file.name.toLowerCase().includes(q)),
+    sortValue: (v) => toFiles(v).length,
+    searchText: (v) =>
+      toFiles(v)
+        .map((file) => file.name)
+        .join("\n"),
   },
 
   /** A link. Shows the host, not the whole URL — a column of them is unreadable. */
@@ -1252,9 +1170,11 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderCell: (value) => {
       const raw = toString(value);
       if (!raw) return <span className="text-[var(--muted-foreground)]">—</span>;
+      const href = webAddress(raw);
+      if (!href) return raw;
       return (
         <a
-          href={raw}
+          href={href}
           target="_blank"
           rel="noreferrer noopener"
           onClick={(e) => e.stopPropagation()}
@@ -1268,10 +1188,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderEditCell: (value, onCommit, onCancel) => (
       <TextEditCell value={value} onCommit={onCommit} onCancel={onCancel} type="url" />
     ),
-    sortFn: strCompare,
-    filterType: "text",
-    matchesFilter: textContains,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   email: {
@@ -1292,10 +1210,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderEditCell: (value, onCommit, onCancel) => (
       <TextEditCell value={value} onCommit={onCommit} onCancel={onCancel} type="email" />
     ),
-    sortFn: strCompare,
-    filterType: "text",
-    matchesFilter: textContains,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   phone: {
@@ -1316,10 +1232,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderEditCell: (value, onCommit, onCancel) => (
       <TextEditCell value={value} onCommit={onCommit} onCancel={onCancel} type="tel" />
     ),
-    sortFn: strCompare,
-    filterType: "text",
-    matchesFilter: textContains,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   /**
@@ -1330,20 +1244,16 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     defaultEditable: false,
     renderCell: (value) => <MetaTime value={value} />,
     renderEditCell: () => null,
-    sortFn: dateCompare,
-    filterType: "date-range",
-    matchesFilter: dateInRange,
-    matchesSearch: defaultSearch,
+    sortValue: timeOf,
+    searchText: toString,
   },
 
   last_edited_time: {
     defaultEditable: false,
     renderCell: (value) => <MetaTime value={value} />,
     renderEditCell: () => null,
-    sortFn: dateCompare,
-    filterType: "date-range",
-    matchesFilter: dateInRange,
-    matchesSearch: defaultSearch,
+    sortValue: timeOf,
+    searchText: toString,
   },
 
   created_by: {
@@ -1354,11 +1264,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       return <PersonCell people={people} />;
     },
     renderEditCell: () => null,
-    sortFn: (a, b) => COLLATOR.compare(getPersonName(a), getPersonName(b)),
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      getPersonName(v).toLowerCase().includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase()),
-    matchesSearch: (v, q) => getPersonName(v).toLowerCase().includes(q),
+    sortValue: getPersonName,
+    searchText: getPersonName,
   },
 
   last_edited_by: {
@@ -1369,11 +1276,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       return <PersonCell people={people} />;
     },
     renderEditCell: () => null,
-    sortFn: (a, b) => COLLATOR.compare(getPersonName(a), getPersonName(b)),
-    filterType: "text",
-    matchesFilter: (v, f) =>
-      getPersonName(v).toLowerCase().includes(toString(Array.isArray(f) ? f[0] : f).toLowerCase()),
-    matchesSearch: (v, q) => getPersonName(v).toLowerCase().includes(q),
+    sortValue: getPersonName,
+    searchText: getPersonName,
   },
 
   /** An action in a cell. The column definition says what it does. */
@@ -1381,10 +1285,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     defaultEditable: false,
     renderCell: () => null,
     renderEditCell: () => null,
-    sortFn: () => 0,
-    filterType: "none",
-    matchesFilter: () => true,
-    matchesSearch: () => false,
+    sortValue: () => 0,
+    searchText: () => "",
   },
 
   place: {
@@ -1402,10 +1304,8 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderEditCell: (value, onCommit, onCancel) => (
       <TextEditCell value={value} onCommit={onCommit} onCancel={onCancel} type="text" />
     ),
-    sortFn: strCompare,
-    filterType: "text",
-    matchesFilter: textContains,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   /** A stable handle for the row. Never editable — that is the point of it. */
@@ -1415,25 +1315,19 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
       const raw = toString(value);
       if (!raw) return <span className="text-[var(--muted-foreground)]">—</span>;
       return (
-        <span className="text-xs tabular-nums text-[var(--muted-foreground)]">
-          {raw}
-        </span>
+        <span className="text-xs tabular-nums text-[var(--muted-foreground)]">{raw}</span>
       );
     },
     renderEditCell: () => null,
-    sortFn: (a, b) => strCompare(a, b),
-    filterType: "text",
-    matchesFilter: textContains,
-    matchesSearch: defaultSearch,
+    sortValue: toString,
+    searchText: toString,
   },
 
   actions: {
     defaultEditable: false,
     renderCell: () => null, // Handled by CellRenderer directly
     renderEditCell: () => null,
-    sortFn: () => 0,
-    filterType: "none",
-    matchesFilter: () => true,
-    matchesSearch: () => false,
+    sortValue: () => 0,
+    searchText: () => "",
   },
 };

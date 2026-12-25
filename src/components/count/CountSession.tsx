@@ -183,7 +183,7 @@ export function CountSession({ id }: { id: number }) {
           <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }}>
             <CheckCircle2 className="size-14 text-emerald-600" />
           </motion.span>
-          <p className="mt-3 text-lg font-semibold">Count signed off</p>
+          <p className="mt-3 section-title">Count signed off</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {adjusted ? `Stock was updated for ${adjusted} part${adjusted === 1 ? "" : "s"}.` : "Everything matched, so no stock changed."} The parts are unlocked.
           </p>

@@ -26,7 +26,9 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useApp } from "./AppProvider";
+import { MachineAlert } from "./MachineAlert";
 import { NotificationBell } from "./NotificationBell";
+import { DraftOwner, forgetDrafts } from "./gustflow-table/draftStore";
 import { PasskeysModal } from "./PasskeysModal";
 import { PhotoField } from "./PhotoField";
 import { QuickLog } from "./QuickLog";
@@ -106,6 +108,9 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
       if (!e.metaKey && !e.ctrlKey) return;
       const key = e.key.toLowerCase();
       if (key !== "b" && key !== "k") return;
+      // Ctrl + B means bold while writing, so it leaves the menu alone there
+      const at = e.target as HTMLElement | null;
+      if (key === "b" && at?.closest?.("input, textarea, select, [contenteditable='true']")) return;
       e.preventDefault();
       if (key === "b") toggleSidebar();
       else setSearchOpen((o) => !o);
@@ -179,6 +184,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
   async function signOut() {
     await supabaseBrowser().auth.signOut();
     forgetLastSeen();
+    forgetDrafts();
     if (isDemo()) {
       // a full page load, so nothing of this person's stays in memory for the next one
       await forget();
@@ -234,6 +240,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
   );
 
   return (
+    <DraftOwner value={profile.id}>
     <MotionConfig reducedMotion="user">
     <div className="min-h-dvh md:flex">
       {/* Desktop menu: the rail closes to nothing while its inner column keeps its width, so it slides out of view */}
@@ -359,7 +366,9 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
         <PhotoField username={profile.username} name={profile.full_name} />
       </Modal>
       <QuickLog />
+      <MachineAlert />
     </div>
     </MotionConfig>
+    </DraftOwner>
   );
 }

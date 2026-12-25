@@ -100,7 +100,7 @@ function SupplierBlock({ supplier, waiting: ws, onRequest }: { supplier?: Suppli
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold">{name}</h3>
+          <h3 className="truncate item-title">{name}</h3>
           <p className="text-xs text-muted-foreground">
             {ws.length} part{ws.length === 1 ? "" : "s"}
             {!!supplier?.lead_time_days && ` · delivers in about ${supplier.lead_time_days} days`}

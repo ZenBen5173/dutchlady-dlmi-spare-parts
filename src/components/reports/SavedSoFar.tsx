@@ -53,8 +53,8 @@ export function SavedSoFar() {
 
       <div className="card space-y-6 p-6">
         <p className="flex flex-wrap items-baseline gap-x-2.5">
-          <span className={cn("font-display text-4xl font-semibold tracking-tight tabular-nums md:text-5xl", !saved.length && "text-muted-foreground")}>{signedRm(sumOf(saved), saved.some((s) => s.estimated))}</span>
-          <span className="text-lg text-muted-foreground">{since ? `since ${fmtDay(since)}` : "nothing recorded yet"}</span>
+          <span className={cn("figure-lg", !saved.length && "text-muted-foreground")}>{signedRm(sumOf(saved), saved.some((s) => s.estimated))}</span>
+          <span className="text-base text-muted-foreground">{since ? `since ${fmtDay(since)}` : "nothing recorded yet"}</span>
         </p>
         {months.length > 0 && <SavedChart months={months} />}
         <div className="grid gap-3 sm:grid-cols-3">
@@ -66,7 +66,7 @@ export function SavedSoFar() {
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-muted-foreground">{label}</span>
                   {list.length ? (
-                    <span className="block font-display text-lg font-semibold tabular-nums">{signedRm(sumOf(list), list.some((s) => s.estimated))}</span>
+                    <span className="block figure-sm">{signedRm(sumOf(list), list.some((s) => s.estimated))}</span>
                   ) : (
                     <span className="block text-sm font-medium">{start}</span>
                   )}

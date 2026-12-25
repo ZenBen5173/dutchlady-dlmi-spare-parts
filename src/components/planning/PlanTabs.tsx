@@ -130,7 +130,7 @@ export function WarrantyTab({ toast }: { toast: Toast }) {
         <section className="card grid grid-cols-2 gap-2 p-4">
           {sideFigures.map((t) => (
             <div key={t.label} className="flex flex-col justify-center rounded-xl bg-slate-50 p-3 text-center">
-              <div className="text-2xl font-bold tabular-nums">{t.value}</div>
+              <div className="figure">{t.value}</div>
               <div className="mt-1 text-xs text-slate-500">{t.label}</div>
             </div>
           ))}

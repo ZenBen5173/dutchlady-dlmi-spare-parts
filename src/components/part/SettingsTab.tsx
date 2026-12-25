@@ -155,7 +155,7 @@ export function SettingsTab({
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="mb-2 text-sm font-medium">{title}</h3>
+      <h3 className="mb-2 item-title">{title}</h3>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>
     </div>
   );

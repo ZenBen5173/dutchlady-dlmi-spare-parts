@@ -8,7 +8,7 @@ const me = { id: "me", username: "me", full_name: "Me", role: "admin", active: t
 const KINDS = ["Seal", "Sensor/Instrument", "Belt", "Fastener/Key", "Shaft", "Valve", "Bearing/Rod end", "Bracket/Structure"];
 
 function real(): Tables {
-  const empty = ["restock_tasks", "notifications", "stock_counts", "stock_count_lines", "purchase_orders", "purchase_order_lines", "part_prices", "part_documents", "calendar_events", "kits", "kit_parts", "service_plans", "service_plan_parts", "warranty_claims", "procedures", "app_settings", "part_boxes", "part_codes"];
+  const empty = ["restock_tasks", "notifications", "stock_counts", "stock_count_lines", "purchase_orders", "purchase_order_lines", "part_prices", "part_documents", "calendar_events", "kits", "kit_parts", "service_plans", "service_plan_parts", "warranty_claims", "procedures", "app_settings", "part_boxes", "part_codes", "machine_checks", "downtime_settings"];
   const parts = Array.from({ length: 1200 }, (_, i): Row => ({
     id: i + 1, code: `P-${i + 1}`, alt_codes: "", description: `Part ${i + 1}`, category: KINDS[i % KINDS.length], qty_on_hand: i % 200 === 0 ? 0 : 1 + (i % 7), qty_unknown: false, unit: "pcs",
     bin: `${"ABCDEFGH"[Math.floor(i / 8) % 8]}${1 + (Math.floor(i / 64) % 19)}-${1 + (i % 8)}`, machine_id: i % 3 ? 1 + (i % 2) : null, station_id: null, supplier_id: i % 9 ? 1 : 2, is_critical: false, is_food_contact: false, sourcing: "oem_only",
@@ -49,7 +49,7 @@ describe("sample data", () => {
   });
 
   it("fills every list, and marks invented records", () => {
-    for (const [name, list] of Object.entries(b.t)) if (!["procedures", "app_settings", "part_codes"].includes(name)) expect(list.length, name).toBeGreaterThan(0);
+    for (const [name, list] of Object.entries(b.t)) if (!["procedures", "app_settings", "part_codes", "machine_checks", "downtime_settings"].includes(name)) expect(list.length, name).toBeGreaterThan(0);
     expect(b.t.stock_movements.filter((m) => m.id !== 5).every((m) => m.is_simulated)).toBe(true);
   });
 
@@ -101,6 +101,28 @@ describe("changes", () => {
     expect((await rows("parts", `id=eq.${p.id}`))[0].qty_on_hand).toBe(had - 2);
     expect(b.t.part_boxes.filter((x) => x.part_id === p.id).reduce((s, x) => s + x.qty_left, 0)).toBe(had - 2);
     expect((await rpc("record_movement", { p_part_id: p.id, p_type: "take", p_qty: 999 })).ok).toBe(false);
+  });
+
+  it("warns once when a machine suddenly uses too many, and again after it was checked", async () => {
+    const locked = new Set(b.t.stock_count_lines.map((l) => l.part_id));
+    const old = Date.now() - 40 * 86_400_000;
+    const p = b.t.parts.find((x) => {
+      const takes = b.t.stock_movements.filter((m) => m.part_id === x.id && m.type === "take");
+      return x.qty_on_hand >= 6 && !locked.has(x.id) && takes.length >= 2 && takes.length <= 4 && takes.every((m) => m.qty === -1 && Date.parse(m.created_at) < old);
+    })!;
+    const alerts = () => b.t.notifications.filter((n) => n.kind === "machine_check").length;
+    const take = (n: number) => rpc("record_movement", { p_part_id: p.id, p_type: "take", p_qty: n });
+    await take(1);
+    expect(alerts()).toBe(0);
+    await take(3);
+    expect(alerts()).toBe(1);
+    await take(1);
+    expect(alerts()).toBe(1);
+    const checked_at = new Date().toISOString();
+    await answer(b, "POST", "machine_checks", new URLSearchParams("on_conflict=machine_id,part_id"), new Headers({ prefer: "resolution=merge-duplicates" }), { machine_id: p.machine_id, part_id: p.id, checked_at });
+    await new Promise((r) => setTimeout(r, 5));
+    await take(1);
+    expect(alerts()).toBe(2);
   });
 
   it("moves an order from quotation to the shelves", async () => {

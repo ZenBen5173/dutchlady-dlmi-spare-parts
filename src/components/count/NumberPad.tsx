@@ -40,7 +40,7 @@ export function NumberPad({ part, value, onChange, onEnter }: { part: Part; valu
               step(e.key === "ArrowUp" ? 1 : -1);
             }
           }}
-          className="h-16 min-w-0 flex-1 rounded-xl border-2 border-input bg-card text-center text-4xl font-bold tabular-nums outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-primary"
+          className="h-16 min-w-0 flex-1 rounded-xl border-2 border-input bg-card text-center figure-lg outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-primary"
         />
         <button type="button" className={btn} onClick={() => step(1)} aria-label="One more">
           <Plus className="size-6" />

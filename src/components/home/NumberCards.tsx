@@ -42,7 +42,7 @@ function NumberCard({ label, value, href, children }: { label: string; value: st
     <Link href={href} className="card block rounded-2xl p-5 transition-colors hover:border-brand-200 hover:bg-brand-50/50">
       <p className="text-sm text-muted-foreground">{label}</p>
       <div className="mt-2 flex h-9 items-center gap-4">
-        {value === undefined ? <Skeleton className="h-7 w-24" /> : <span className="text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums md:text-3xl">{value ?? "—"}</span>}
+        {value === undefined ? <Skeleton className="h-7 w-24" /> : <span className="figure whitespace-nowrap">{value ?? "—"}</span>}
         {children}
       </div>
     </Link>

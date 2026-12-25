@@ -278,13 +278,12 @@ export default function PartsPage() {
         viewId="dlmi-parts"
         titleKey="description"
         catalogue={catalogue}
+        layouts={["gallery", "table", "board", "chart"]}
         onRowClick={(row) => router.push(`/parts/${(row as Row).part.id}`)}
         rowClassName={(row) => ((row as Row).part.stock_status === "out" ? "opacity-70" : undefined)}
         loading={loading && parts.length === 0}
         hideSearch
         canChangeType={false}
-        pageSize={24}
-        paginated
         exportable="dlmi-parts"
         bulkActions={{
           actions: [

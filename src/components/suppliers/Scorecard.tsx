@@ -116,7 +116,7 @@ function ScoreRow({ s, supplier, index }: { s: SupplierScore; supplier: Supplier
           ) : (
             <>
               <StatusBadge status={{ key: "grade", ...grade(s.score) }} />
-              <span className="flex items-center gap-1.5 font-display text-2xl font-semibold tabular-nums">
+              <span className="flex items-center gap-1.5 figure">
                 {s.score}
                 <ChevronDown className={cn("size-4 text-muted-foreground transition-transform sm:hidden", open && "rotate-180")} aria-hidden />
               </span>
