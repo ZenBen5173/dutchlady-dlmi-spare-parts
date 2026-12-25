@@ -353,12 +353,16 @@ export async function openWorld<S extends Stage>(
   }
 
   // ---- pointer and keys
-  const MOUSE = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const MOUSE = window.matchMedia("(any-pointer: fine)");
   /** the mouse should turn the head */
   let want = false;
   /** it did so before this close-up */
   let again = false;
   const locked = () => document.pointerLockElement === canvas;
+  /**
+   * Hides the mouse and lets it turn the head without end. A browser may refuse that. Then the view follows the cursor
+   * over the room instead, and goes on turning while the cursor is at an edge: holding a button is never needed.
+   */
   const grab = async () => {
     again = false;
     if (locked()) return true;
@@ -367,9 +371,11 @@ export async function openWorld<S extends Stage>(
     canvas.focus({ preventScroll: true });
     try {
       await canvas.requestPointerLock();
-      return true;
+      // some browsers give no answer: only what really happened counts
+      for (let i = 0; i < 10 && !locked(); i++) await new Promise((ok) => setTimeout(ok, 30));
+      return locked() || (want = false);
     } catch {
-      // refused, for example just after Esc: the cursor stays, and dragging turns the view
+      // refused, for example just after Esc
       return (want = false);
     }
   };
@@ -405,17 +411,26 @@ export async function openWorld<S extends Stage>(
     if (!locked()) canvas.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: false };
   };
+  const turnHead = (dx: number, dy: number) => {
+    faceTo = arrive ? faceTo : null;
+    looked = performance.now();
+    me.yaw -= dx * 0.0022;
+    me.pitch = Math.min(1.1, Math.max(-1.25, me.pitch - dy * 0.0022));
+    wake();
+  };
   const move = (e: PointerEvent) => {
     if (locked()) {
       // some browsers report one wild jump when the mouse is caught
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400 || (arrive && !route.length)) return;
-      faceTo = arrive ? faceTo : null;
-      looked = performance.now();
-      me.yaw -= e.movementX * 0.0022;
-      me.pitch = Math.min(1.1, Math.max(-1.25, me.pitch - e.movementY * 0.0022));
-      return void wake();
+      return turnHead(e.movementX, e.movementY);
     }
+    const from = pointer;
     pointer = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === "mouse" && !focus) {
+      if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 7) drag.far = true;
+      if (from && (!arrive || route.length)) turnHead(pointer.x - from.x, pointer.y - from.y);
+      return void (peek = true);
+    }
     // the room itself has not changed, so there is nothing to draw again
     if (!drag) return void (peek = true);
     if (e.pointerId !== drag.id) return;
@@ -442,6 +457,7 @@ export async function openWorld<S extends Stage>(
     const at = was ? middle() : { x: e.clientX, y: e.clientY };
     const h = find(at.x, at.y);
     const catching = !was && !focus && e.pointerType === "mouse" ? grab() : null;
+
     if (h) return open(h.use, h.at);
     if (focus) return;
     // the floor, or the foot of whatever was tapped
@@ -457,6 +473,7 @@ export async function openWorld<S extends Stage>(
   };
   const leave = () => {
     pointer = null;
+
     peek = true;
   };
   const WALK: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
@@ -532,6 +549,17 @@ export async function openWorld<S extends Stage>(
 
     // walking
     let going = false;
+    if (!focus && pointer && !locked() && !drag && !route.length && !arrive && looked) {
+      // the cursor is at an edge: keep turning that way, faster the closer it is
+      const b = canvas.getBoundingClientRect();
+      const edge = (at: number, long: number) => (at < 90 ? at / 90 - 1 : at > long - 90 ? Math.min(1, 1 - (long - at) / 90) : 0);
+      const [sx, sy] = [edge(pointer.x - b.left, b.width - pad.right), edge(pointer.y - b.top, b.height - pad.bottom)];
+      if (sx || sy) {
+        me.yaw -= sx * dt * 2.4;
+        me.pitch = Math.min(1.1, Math.max(-1.25, me.pitch - sy * dt * 1.1));
+        wake();
+      }
+    }
     if (!focus) {
       const speed = quick ? 5 : 3.2;
       if (route.length) {

@@ -218,12 +218,12 @@ export function Frame<S extends Stage>({ sim, guided, intro, onStart, onLeave, o
         {/* the dot to aim with, while the mouse turns the view */}
         <span aria-hidden className={cn("pointer-events-none absolute z-10 size-2 -translate-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_2px_rgb(0_0_0/0.45)] transition-[opacity,scale] duration-150 group-data-[aim]/r:opacity-100 group-data-[aim]/r:group-data-[hit]/r:scale-[2.2]", wide ? "top-1/2 left-[calc(50%-165px)]" : "top-1/2 left-1/2")} />
         {phase === "on" && !focus && (
-          <p className={cn(glass, "pointer-events-none absolute bottom-4 z-10 hidden -translate-x-1/2 items-center gap-2 rounded-xl px-3 py-2 text-sm pointer-fine:flex", wide ? "left-[calc(50%-165px)]" : "left-1/2")}>
+          <p className={cn(glass, "pointer-events-none absolute bottom-4 z-10 hidden -translate-x-1/2 items-center gap-2 rounded-xl px-3 py-2 text-sm any-pointer-fine:flex", wide ? "left-[calc(50%-165px)]" : "left-1/2")}>
             <span className="hidden items-center gap-2 group-data-[aim]/r:flex">
               <kbd className="rounded-md border border-white/30 bg-white/12 px-1.5 text-xs font-semibold">Tab</kbd> to use the handheld
             </span>
             <span className="flex items-center gap-2 group-data-[aim]/r:hidden">
-              <MousePointerClick className="size-4" /> Click the room to look around
+              <MousePointerClick className="size-4" /> Move to look, click the room to hide the cursor
             </span>
           </p>
         )}
