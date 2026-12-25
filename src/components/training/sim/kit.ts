@@ -1,10 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Euler, ExtrudeGeometry, LatheGeometry, LinearMipmapLinearFilter, Material, Matrix4, Mesh, NoColorSpace,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Euler, ExtrudeGeometry, LatheGeometry, LinearMipmapLinearFilter, Material, Matrix4, Mesh, NoColorSpace,
   Object3D, Path, Quaternion, RepeatWrapping, Shape, SRGBColorSpace, Vector2, Vector3,
 } from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { seeded } from "@/lib/training/sim";
+import { seeded } from "../../../lib/training/sim";
+import { tier } from "./tier";
 
 // Tools for building the store room out of code: no downloaded models or pictures, so nothing to licence or wait for.
 
@@ -39,8 +39,62 @@ export function metreUv(g: BufferGeometry) {
   return g;
 }
 
-/** A box with softly broken edges. Real edges always catch a little light. */
-export const box = (w: number, h: number, d: number, r = 0.004) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+// The directions and picture places of a rounded box are the same for every size, so they are worked out once.
+const FACES: [number, number, boolean, boolean][] = [[2, 1, false, true], [2, 1, true, true], [0, 2, true, false], [0, 2, true, true], [0, 1, true, true], [0, 1, false, true]];
+function pattern(steps: number) {
+  const n = steps * 2 + 1;
+  const p = new BoxGeometry(1, 1, 1, n, n, n).toNonIndexed().getAttribute("position").array;
+  const normal = new Float32Array(p.length);
+  const side = new Float32Array(p.length);
+  /** how far around the edge a corner lies, for both directions of the picture */
+  const round = new Float32Array((p.length / 3) * 2);
+  const v = new Vector3();
+  for (let i = 0; i < p.length; i += 3) {
+    v.fromArray(p, i);
+    v.set(v.x - (Math.sign(v.x) * 0.5) / n, v.y - (Math.sign(v.y) * 0.5) / n, v.z - (Math.sign(v.z) * 0.5) / n).normalize();
+    const dir = [v.x, v.y, v.z];
+    for (let k = 0; k < 3; k++) {
+      normal[i + k] = dir[k];
+      side[i + k] = Math.sign(p[i + k]);
+    }
+    const face = Math.floor(i / (p.length / 6));
+    const out = Math.abs(dir[face >> 1]);
+    for (const j of [0, 1]) round[(i / 3) * 2 + j] = 1 - Math.atan2(Math.abs(dir[FACES[face][j] as number]), out) / (Math.PI / 4);
+  }
+  return { normal, side, round };
+}
+const patterns = new Map<number, ReturnType<typeof pattern>>();
+
+/**
+ * A box with softly broken edges. Real edges always catch a little light. The same shape as three's RoundedBoxGeometry,
+ * made many times faster; edges too fine to see get half the steps.
+ */
+export function box(w: number, h: number, d: number, r = 0.004) {
+  const R = Math.min(r, w / 2.01, h / 2.01, d / 2.01);
+  const steps = R <= 0.0015 || tier.light ? 1 : 2;
+  const { normal, side, round } = patterns.get(steps) ?? patterns.set(steps, pattern(steps)).get(steps)!;
+  const size = [w, h, d];
+  const pos = new Float32Array(normal.length);
+  const uv = new Float32Array(round.length);
+  for (let i = 0; i < pos.length; i++) pos[i] = (size[i % 3] / 2 - R) * side[i] + normal[i] * R;
+  const arc = (Math.PI * R) / 2;
+  const each = pos.length / 3 / 6;
+  for (let i = 0, k = 0; k < uv.length; i += 3, k += 2) {
+    const face = FACES[Math.floor(i / 3 / each)];
+    for (const j of [0, 1] as const) {
+      const axis = face[j];
+      const long = Math.max(size[axis] - 2 * R, 0);
+      const part = (0.5 * arc) / (arc + long);
+      const at = side[i + axis] > 0 ? round[k + j] * part : 1 - round[k + j] * part;
+      uv[k + j] = face[j + 2] ? 1 - at : at;
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(pos, 3));
+  g.setAttribute("normal", new BufferAttribute(normal.slice(), 3));
+  g.setAttribute("uv", new BufferAttribute(uv, 2));
+  return Object.assign(g, { parameters: { width: w, height: h, depth: d } });
+}
 
 /** A turned shape around the y axis from [radius, height] points. */
 export const turned = (pts: [number, number][], seg = 48) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), seg);
@@ -54,11 +108,21 @@ export function plate(outline: [number, number][], thick: number, holes: { x: nu
   return g;
 }
 
+/** A copy with only place, direction and picture place, every triangle on its own. */
 const plain = (g: BufferGeometry) => {
-  const out = g.index ? g.toNonIndexed() : g.clone();
-  for (const k of Object.keys(out.attributes)) if (!["position", "normal", "uv"].includes(k)) out.deleteAttribute(k);
-  out.morphAttributes = {};
-  out.clearGroups();
+  const out = new BufferGeometry();
+  const index = g.index?.array;
+  for (const k of ["position", "normal", "uv"]) {
+    const from = g.getAttribute(k) as BufferAttribute | undefined;
+    if (!from) continue;
+    const [n, src] = [from.itemSize, from.array];
+    let to: Float32Array;
+    if (index) {
+      to = new Float32Array(index.length * n);
+      for (let i = 0; i < index.length; i++) for (let c = 0; c < n; c++) to[i * n + c] = src[index[i] * n + c];
+    } else to = new Float32Array(src);
+    out.setAttribute(k, new BufferAttribute(to, n));
+  }
   return out;
 };
 export function join(list: BufferGeometry[]) {
@@ -82,9 +146,28 @@ export class Batch {
     (this.parts.get(mat) ?? this.parts.set(mat, []).get(mat)!).push(m);
     return this;
   }
-  into(parent: Object3D, shadow = true) {
-    for (const [mat, list] of this.parts) {
-      const mesh = new Mesh(this.bag.keep(join(list)), mat);
+  /** `split`: in the light version, cuts the shapes into pieces of about this size, so what is out of view is skipped. */
+  into(parent: Object3D, shadow = true, split = 0) {
+    const piece = (g: BufferGeometry) => {
+      if (!split || !tier.light) return "";
+      g.computeBoundingBox();
+      const [a, b] = [g.boundingBox!.min, g.boundingBox!.max];
+      return `${Math.floor((a.x + b.x) / 2 / split)},${Math.floor((a.z + b.z) / 2 / split)}`;
+    };
+    const lots = [...this.parts].flatMap(([mat, all]) => {
+      const by = new Map<string, BufferGeometry[]>();
+      for (const g of all) (by.get(piece(g)) ?? by.set(piece(g), []).get(piece(g))!).push(g);
+      return [...by.values()].map((list) => [mat, list] as const);
+    });
+    for (const [mat, list] of lots) {
+      const shape = this.bag.keep(join(list));
+      const mesh = new Mesh(shape, mat);
+      if (split && tier.light) {
+        // with its own middle, the nearest piece can be drawn first and hides the ones behind it
+        shape.computeBoundingBox();
+        shape.boundingBox!.getCenter(mesh.position);
+        shape.translate(-mesh.position.x, -mesh.position.y, -mesh.position.z);
+      }
       mesh.castShadow = shadow && !mat.transparent && !mat.userData.glow;
       mesh.receiveShadow = !mat.userData.glow;
       parent.add(mesh);
@@ -121,24 +204,25 @@ export function clouds(size: number, cells: number, octaves: number, seed: numbe
   const out = new Float32Array(size * size);
   const r = seeded(seed);
   let total = 0;
+  const [left, right, part] = [new Int32Array(size), new Int32Array(size), new Float64Array(size)];
   for (let o = 0, amp = 1, n = cells; o < octaves; o++, amp *= 0.5, n *= 2) {
-    const grid = Float32Array.from({ length: n * n }, r);
+    const grid = new Float32Array(n * n);
+    for (let i = 0; i < grid.length; i++) grid[i] = r();
     total += amp;
-    const ease = (t: number) => t * t * (3 - 2 * t);
-    for (let y = 0; y < size; y++) {
-      const fy = (y / size) * n;
-      const y0 = Math.floor(fy);
-      const ty = ease(fy - y0);
-      const a = (y0 % n) * n;
-      const b = ((y0 + 1) % n) * n;
-      for (let x = 0; x < size; x++) {
-        const fx = (x / size) * n;
-        const x0 = Math.floor(fx);
-        const tx = ease(fx - x0);
-        const x1 = (x0 + 1) % n;
+    for (let x = 0; x < size; x++) {
+      const f = (x / size) * n;
+      const t = f - Math.floor(f);
+      left[x] = Math.floor(f);
+      right[x] = (left[x] + 1) % n;
+      part[x] = t * t * (3 - 2 * t);
+    }
+    for (let y = 0, i = 0; y < size; y++) {
+      const [a, b, ty] = [left[y] * n, right[y] * n, part[y]];
+      for (let x = 0; x < size; x++, i++) {
+        const [x0, x1, tx] = [left[x], right[x], part[x]];
         const top = grid[a + x0] + (grid[a + x1] - grid[a + x0]) * tx;
         const low = grid[b + x0] + (grid[b + x1] - grid[b + x0]) * tx;
-        out[y * size + x] += (top + (low - top) * ty) * amp;
+        out[i] += (top + (low - top) * ty) * amp;
       }
     }
   }
@@ -152,8 +236,12 @@ export const pixels = (size: number, at: (i: number, x: number, y: number) => [n
     const img = g.createImageData(size, size);
     for (let y = 0, i = 0; y < size; y++)
       for (let x = 0; x < size; x++, i++) {
-        const [r, gr, b] = at(i, x, y);
-        img.data.set([r, gr, b, 255], i * 4);
+        const c = at(i, x, y);
+        const k = i * 4;
+        img.data[k] = c[0];
+        img.data[k + 1] = c[1];
+        img.data[k + 2] = c[2];
+        img.data[k + 3] = 255;
       }
     g.putImageData(img, 0, 0);
   });

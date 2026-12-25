@@ -55,7 +55,8 @@ export function Learn({ topic, read, first, onRead, onQuiz }: { topic: Topic; re
                 Lesson {i + 1} of {topic.lessons.length}
               </p>
               <h2 className="page-title">{l.title}</h2>
-              <dl className="mt-4 space-y-4">
+              <p className="mt-3 max-w-prose">{l.idea}</p>
+              <dl className="mt-5 space-y-4">
                 {l.points.map((p, n) => (
                   <motion.div key={p.head} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...tween("base"), delay: 0.08 + n * 0.06 }}>
                     <dt className="font-semibold">{p.head}</dt>
@@ -63,6 +64,10 @@ export function Learn({ topic, read, first, onRead, onQuiz }: { topic: Topic; re
                   </motion.div>
                 ))}
               </dl>
+              <div className="mt-5 max-w-prose border-l-2 border-[var(--slate-7)] pl-4">
+                <p className="text-sm font-semibold">Example</p>
+                <p className="mt-0.5 text-muted-foreground">{l.example}</p>
+              </div>
               <p className="mt-5 rounded-lg bg-primary/8 px-4 py-3 font-semibold">{l.keep}</p>
             </div>
           </motion.article>

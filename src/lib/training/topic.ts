@@ -5,7 +5,11 @@ export interface Lesson {
   title: string;
   picture: string;
   alt: string;
+  /** the general thought, before the parts of it */
+  idea: string;
   points: { head: string; text: string }[];
+  /** one case from our own store that shows it */
+  example: string;
   /** the one thing to remember */
   keep: string;
 }

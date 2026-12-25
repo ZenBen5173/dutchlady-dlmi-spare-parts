@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, Frustum, Group, Matrix4, Mesh, Object3D, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Quaternion, Ray, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Material,
+  ACESFilmicToneMapping, Box3, Frustum, Group, HalfFloatType, Matrix4, Mesh, Object3D, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Quaternion, Ray, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material, type MeshStandardMaterial,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { roomFor } from "./crowd";
@@ -8,6 +8,7 @@ import { BIN } from "./models";
 import type { Paint } from "./paint";
 import { makePicture } from "./picture";
 import { buildRoom, EYE, ROOM, type BinSpot, type Built, type RoomOptions } from "./room";
+import { rememberLight, startsLight, tier } from "./tier";
 import { makeSound } from "./sound";
 import { makeWalker, type Spot2 } from "./walk";
 import type { Ppe } from "@/lib/training/sim";
@@ -113,6 +114,9 @@ export async function openWorld<S extends Stage>(
   await breathe();
   const bag = new Bag();
   const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+  // asking for the notes of every shader makes the whole page wait for the graphics chip
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV === "development";
+  const light = (tier.light = startsLight(renderer));
   const canvas = renderer.domElement;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
@@ -195,6 +199,21 @@ export async function openWorld<S extends Stage>(
 
   // Light that bounces: photograph the lit room from its middle and use that as the light from all sides. Twice, so
   // the second picture already has the first bounce in it.
+  /** Leaves out what costs most and is seen least. Used when a room is already open on a computer that can't keep up. */
+  const simplify = () => {
+    renderer.shadowMap.enabled = false;
+    room.lights.forEach((l) => (l.castShadow = false));
+    room.crowds.forEach((c) => c.noShade());
+    room.patches();
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      for (const m of [o.material].flat() as MeshStandardMaterial[]) {
+        m.bumpMap = null;
+        m.needsUpdate = true;
+      }
+    });
+  };
+  if (light) simplify();
   const pmrem = new PMREMGenerator(renderer);
   const studio = new RoomEnvironment();
   let sky = pmrem.fromScene(studio, 0.04);
@@ -202,7 +221,12 @@ export async function openWorld<S extends Stage>(
   scene.environmentIntensity = 0.45;
   room.lights.forEach((l) => (l.shadow.needsUpdate = true));
   await breathe();
+  // prepared for the kind of picture the room is really drawn into, otherwise all of it is done twice
+  const kind = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
+  renderer.setRenderTarget(kind);
   if (!opts.stop.aborted) await renderer.compileAsync(scene, camera).catch(() => {});
+  renderer.setRenderTarget(null);
+  kind.dispose();
   await breathe();
   if (opts.stop.aborted) {
     stage.dispose?.();
@@ -214,7 +238,7 @@ export async function openWorld<S extends Stage>(
     canvas.remove();
     throw new DOMException("Closed while loading", "AbortError");
   }
-  for (let i = 0; i < 2; i++) {
+  for (let i = light ? 1 : 0; i < 2; i++) {
     const next = pmrem.fromScene(scene, 0.015, 0.05, 30, { size: 256, position: new Vector3(0.1, 1.9, 1.6) });
     sky.dispose();
     sky = next;
@@ -223,7 +247,10 @@ export async function openWorld<S extends Stage>(
   }
   studio.dispose();
   pmrem.dispose();
-  const picture = makePicture(renderer, scene, camera);
+  const picture = makePicture(renderer, scene, camera, light, () => {
+    rememberLight();
+    simplify();
+  });
   const walker = makeWalker(room.walls, { x0: -ROOM.x, x1: ROOM.x, z0: ROOM.back, z1: ROOM.front });
 
   const standAt = (b: BinSpot): Spot2 => [b.at[0], b.at[2] + 0.98];
@@ -491,7 +518,8 @@ export async function openWorld<S extends Stage>(
   const view = new Frustum();
   const toView = new Matrix4();
   let first = true;
-  let odd = false;
+  let unfinish = () => {};
+  let beat = 0;
   let last = performance.now();
   let frame = requestAnimationFrame(tick);
   function tick(now: number) {
@@ -570,7 +598,7 @@ export async function openWorld<S extends Stage>(
         else m.end?.();
       }
       // shadows follow in every other picture, and always in the last one
-      if (!moves.length || (odd = !odd)) reshade();
+      if (!moves.length || !(beat = (beat + 1) % 2)) reshade();
       wake();
     }
     if (dirty <= 0) {
@@ -611,6 +639,7 @@ export async function openWorld<S extends Stage>(
     if (first) {
       first = false;
       on.ready();
+      unfinish = room.finish(wake);
     }
   }
   /** The name over whatever the pointer is on. */
@@ -713,6 +742,7 @@ export async function openWorld<S extends Stage>(
     beep: sound.beep,
     dispose() {
       cancelAnimationFrame(frame);
+      unfinish();
       watch.disconnect();
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
@@ -730,6 +760,6 @@ export async function openWorld<S extends Stage>(
     },
   };
   // for our own screenshot scripts while developing; never in the released app
-  if (process.env.NODE_ENV === "development") Object.assign(window, { sim: { me, locked, world, focus: () => focus, camera, room, stage, picture, find, busy: () => moves.length > 0 || route.length > 0 || !!arrive || glide < 1, use: (id: string) => open(id, id.startsWith("bin:") ? new Vector3(...spotOf(id.slice(4)).at) : focus ? v : new Vector3(...thingOf(id).at)) } });
+  if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_TEST_HOOKS) Object.assign(window, { sim: { me, locked, world, focus: () => focus, camera, room, stage, picture, find, busy: () => moves.length > 0 || route.length > 0 || !!arrive || glide < 1, use: (id: string) => open(id, id.startsWith("bin:") ? new Vector3(...spotOf(id.slice(4)).at) : focus ? v : new Vector3(...thingOf(id).at)) } });
   return world;
 }

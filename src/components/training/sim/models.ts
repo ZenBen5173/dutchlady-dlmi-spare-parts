@@ -321,13 +321,14 @@ export function binShape(simple = false) {
 }
 
 /** What lies in the other bins, one joined shape for each kind of stock. */
-export function fillShapes(seed: number, simple = false) {
+export function fillShapes(seed: number, simple = false, few = false) {
   const r = seeded(seed);
   const heap = (n: number, make: () => BufferGeometry, layer: number) => {
     const out: BufferGeometry[] = [];
+    if (few) n = Math.round(n * 0.4);
     for (let i = 0; i < n; i++) {
       const y = 0.016 + Math.floor((i / n) * layer) * 0.014 + r() * 0.01;
-      out.push(moved(make(), [(r() - 0.5) * 0.14, y, (r() - 0.5) * 0.28], [r() * 6.3, r() * 6.3, r() * 6.3]));
+      out.push(moved(make(), [(r() - 0.5) * 0.14, y, (r() - 0.5) * 0.28], [r() * 6.3, r() * 6.3, r() * 6.3], few ? 1.45 : 1));
     }
     return join(out);
   };

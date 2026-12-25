@@ -1,9 +1,10 @@
 import {
-  BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion,
+  BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion,
   Scene, SphereGeometry, SpotLight, TorusGeometry, Vector3, type Material,
 } from "three";
 import { Bag, Batch, bars, box, canvas, texture, turned, type Vec } from "./kit";
 import { Crowd } from "./crowd";
+import { tier } from "./tier";
 import { makePaint } from "./paint";
 import { BIN, binShape, drawQr, fillShapes, gloveModel, shoeModel, sign, vestModel } from "./models";
 import { BEARINGS } from "@/lib/training/pick";
@@ -190,7 +191,7 @@ export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
   const at4 = new Matrix4();
   const flat = new Quaternion();
   const one = new Vector3(1, 1, 1);
-  const bins = new Crowd(bag, binShape(), binShape(true), paint.binBlue, spots.length);
+  const bins = new Crowd(bag, binShape(tier.light), binShape(true), paint.binBlue, spots.length);
   const crowds = [bins];
   const tones = ["#154a8f", "#154a8f", "#154a8f", "#113f7d", "#c8930c", "#7c8389"];
   const setBin = (b: BinSpot, out: number) => {
@@ -214,13 +215,13 @@ export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
       g.fillText(b.code, x + 10, y + 46);
       g.font = `600 19px ${SANS}`;
       g.fillText(nameOf(b), x + 10, y + 78, cw - 104);
-      drawQr(g, b.code, x + cw - 90, y + 6, 84);
       cells.set([(i % cols) / cols, 1 - (Math.floor(i / cols) + 1) / rows], i * 2);
     });
   });
   const labelShape = bag.keep(new PlaneGeometry(0.172, 0.0645));
   labelShape.setAttribute("cell", new InstancedBufferAttribute(cells, 2));
-  const labelPaint = bag.keep(new MeshStandardMaterial({ map: texture(bag, atlas), roughness: 0.35 }));
+  const print = texture(bag, atlas);
+  const labelPaint = bag.keep(new MeshStandardMaterial({ map: print, roughness: 0.35 }));
   labelPaint.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 cell;")
@@ -236,7 +237,7 @@ export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
   scene.add(bins.group, labels);
 
   const mine = new Set([...BEARINGS.map((b) => b.bin), ...(o.own ?? [])]);
-  const [fill, plain] = [fillShapes(31), fillShapes(31, true)];
+  const [fill, plain] = tier.light ? [fillShapes(31, true), fillShapes(31, true, true)] : [fillShapes(31), fillShapes(31, true)];
   const small = [paint.zinc, paint.rubber, bag.keep(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 })), bag.keep(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }))];
   const [zincPlain, rubberPlain] = [bag.keep(new MeshStandardMaterial({ color: "#c2c7ca", metalness: 0.9, roughness: 0.38 })), bag.keep(new MeshStandardMaterial({ color: "#1a1b1d", roughness: 0.7 }))];
   const kinds: [keyof typeof fill, Material, string[]][] = [
@@ -578,7 +579,7 @@ export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
   still.add(paint.pale, box(0.09, 0.09, 0.03, 0.006), [door + 0.85, 1.2, fz - 0.015]).add(paint.pale, box(0.034, 0.05, 0.012, 0.004), [door + 0.85, 1.2, fz - 0.034], [0.12, 0, 0]).add(paint.zinc, new CylinderGeometry(0.01, 0.01, 2.2, 12), [door + 0.85, 2.35, fz - 0.015]);
   still.add(paint.rack, box(0.5, 0.75, 0.16, 0.006), [lx + 0.08, 1.6, 0.2], [0, Math.PI / 2, 0]).add(paint.black, box(0.03, 0.09, 0.03, 0.005), [lx + 0.17, 1.6, 0.0]);
 
-  still.into(scene);
+  still.into(scene, true, 3.5);
   // what stands in front is drawn first, so the floor and walls behind it cost nothing
   scene.children.forEach((o) => o instanceof Mesh && [paint.floor, paint.wall, paint.white].includes(o.material) && (o.renderOrder = 1));
 
@@ -589,7 +590,7 @@ export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
     l.position.set(x, 3.15, z);
     l.target.position.set(x * 0.97, 0, z - 0.05);
     l.castShadow = true;
-    l.shadow.mapSize.set(2048, 2048);
+    l.shadow.mapSize.setScalar(2048);
     l.shadow.camera.near = 0.3;
     l.shadow.bias = -0.0004;
     l.shadow.normalBias = 0.012;
@@ -600,7 +601,41 @@ export function buildRoom(bag: Bag, scene: Scene, o: RoomOptions = {}) {
     bag.keep(l);
   }
 
+  /** The light version has no real shadows: a soft dark patch under everything that stands on the floor instead. */
+  function patches() {
+    const soft = texture(bag, canvas(128, 128, (g) => {
+      g.filter = "blur(9px)";
+      g.fillRect(22, 22, 84, 84);
+    }));
+    const m = bag.keep(new MeshBasicMaterial({ map: soft, color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+    const flat = bag.keep(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+    for (const w of walls) {
+      const p = new Mesh(flat, m);
+      p.position.set((w.x0 + w.x1) / 2, 0.003, (w.z0 + w.z1) / 2);
+      p.scale.set((w.x1 - w.x0) * 1.12 + 0.35, 1, (w.z1 - w.z0) * 1.12 + 0.45);
+      p.renderOrder = 2;
+      scene.add(p);
+    }
+  }
+
+  /** Draws the square codes on the shelf labels, a few at a time, once the room is already open. */
+  function finish(done: () => void) {
+    const g = atlas.getContext("2d")!;
+    let i = 0;
+    let t: ReturnType<typeof setTimeout>;
+    const some = () => {
+      const end = performance.now() + 6;
+      for (; i < spots.length && performance.now() < end; i++) drawQr(g, spots[i].code, (i % cols) * cw + cw - 90, Math.floor(i / cols) * ch + 6, 84);
+      if (i < spots.length) return void (t = setTimeout(some, 20));
+      print.needsUpdate = true;
+      done();
+    };
+    t = setTimeout(some, 60);
+    return () => clearTimeout(t);
+  }
+
   return {
+    finish, patches,
     paint, spots, walls, things, crowds, setBin, red, lights,
     /** the picture on the counter's computer: a topic may give its material another map */
     screen,
