@@ -19,6 +19,7 @@ import {
   X,
   CalendarRange,
   BookOpen,
+  GraduationCap,
   Settings,
   ShieldCheck,
   BrainCircuit,
@@ -61,6 +62,7 @@ const PAGES: Record<string, Page> = {
   "/purchasing/orders": { label: "Restock", icon: ClipboardList },
   "/planning": { label: "Planning", icon: CalendarRange, roles: ["storekeeper", "buyer", "admin"] },
   "/admin/suppliers": { label: "Suppliers", icon: Truck, roles: ["buyer", "admin"] },
+  "/training": { label: "Lessons and practice", icon: GraduationCap },
   "/procedures": { label: "Procedures", icon: BookOpen },
   "/model": { label: "Prediction model", icon: ModelIcon },
   "/admin/users": { label: "Users", icon: Users, roles: ["admin"] },
@@ -73,7 +75,7 @@ const MENU: { label: string; icon: React.ElementType; hrefs: string[] }[] = [
   { label: "Purchasing", icon: CalendarRange, hrefs: ["/planning", "/admin/suppliers"] },
   { label: "Reports", icon: BarChart3, hrefs: ["/reports"] },
   { label: "Prediction model", icon: ModelIcon, hrefs: ["/model"] },
-  { label: "Procedures", icon: BookOpen, hrefs: ["/procedures"] },
+  { label: "Training", icon: GraduationCap, hrefs: ["/training", "/procedures"] },
   { label: "Admin", icon: ShieldCheck, hrefs: ["/admin/users", "/admin/settings"] },
 ];
 const MOBILE_TABS = ["/home", "/take", "/parts", "/purchasing/orders", "/history"];

@@ -31,6 +31,7 @@ const PAGES: { href: string; label: string; names: RegExp }[] = [
   { href: "/count", label: "Stock count", names: /^(?:(?:start |new |do |take )?(?:a )?(?:new )?(?:stock ?count|stock ?take|count(?: stock)?))$/ },
   { href: "/parts", label: "Parts", names: /^(?:all )?(?:parts?(?: list)?|catalogue|catalog|stock)$/ },
   { href: "/admin/suppliers", label: "Suppliers", names: /^suppliers?(?: list)?$/ },
+  { href: "/training", label: "Training", names: /^(?:training|lessons?|quiz(?:zes)?|simulation|practice|practise)$/ },
   { href: "/procedures", label: "Procedures", names: /^(?:procedures?|help|guides?|manuals?)$/ },
   { href: "/model", label: "Prediction model", names: /^(?:(?:prediction |ai )?model|predictions?)$/ },
   { href: "/admin/users", label: "Users", names: /^(?:users?|accounts?)$/ },
