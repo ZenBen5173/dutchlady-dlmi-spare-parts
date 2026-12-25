@@ -176,7 +176,7 @@ function Round({ guided, seed, onFinish, onLeave, onNew }: RoundProps) {
       )}
       {!box && !run.handed && (
         <button type="button" className={focus === "job" ? main : quiet} onClick={() => look(null)}>
-          {focus !== "job" ? "Step back" : guided && coming.id !== "job" ? `Next: ${coming.title.toLowerCase()}` : "I have read it"}
+          {focus !== "job" ? "Step back" : guided && coming.id !== "job" ? `Next: ${coming.title.replace(/^\w/, (c) => c.toLowerCase())}` : "I have read it"}
         </button>
       )}
     </>

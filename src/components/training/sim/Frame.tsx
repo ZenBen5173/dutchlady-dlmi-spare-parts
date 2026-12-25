@@ -209,7 +209,7 @@ export function Frame<S extends Stage>({ sim, guided, intro, onStart, onLeave, o
     onStart(t);
     sim.setNow(t);
     setPhase("on");
-    world.current?.aim(true);
+    if (!(guided && onHandheld)) world.current?.aim(true);
   };
 
   return (

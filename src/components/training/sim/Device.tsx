@@ -65,7 +65,7 @@ export const saveClass = "mt-3 h-11 w-full rounded-lg bg-[#3e63dd] font-semibold
 
 /** Minus, number, plus. */
 export function Stepper({ value, min = 0, max, onChange }: { value: number; min?: number; max: number; onChange: (n: number) => void }) {
-  const step = "grid size-10 place-items-center rounded-lg border border-[#d9d9e0] transition-colors hover:bg-[#f0f0f3] active:scale-95 disabled:opacity-40";
+  const step = "grid size-11 place-items-center rounded-lg border border-[#d9d9e0] transition-colors hover:bg-[#f0f0f3] active:scale-95 disabled:opacity-40";
   return (
     <span className="flex items-center gap-2">
       <button type="button" className={step} onClick={() => onChange(value - 1)} disabled={value <= min} aria-label="One less">
