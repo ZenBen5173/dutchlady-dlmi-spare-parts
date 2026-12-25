@@ -41,6 +41,18 @@ export interface Scenario {
   boxes: StockBox[];
 }
 export const MACHINES = ["A3S Filler", "Straw applicator", "Packer"];
+/** Invented parts lists. Every machine uses all the 62 bearings, so its name alone never gives the answer away. */
+const FITS: Record<string, string[]> = { "A3S Filler": ["6304", "6005"], "Straw applicator": ["6004", "6305"], Packer: ["6006", "6306"] };
+export const machinesOf = (b: Bearing) => MACHINES.filter((m) => b.code.startsWith("62") || FITS[m].includes(b.code.slice(0, 4)));
+
+/** The handheld's search: a code, sizes in mm or a machine name, in any order. `machine` is set when one was named. */
+export function findParts(q: string): { list: Bearing[]; machine: string | null } {
+  const words = q.toLowerCase().replace(/[x*×]/g, " ").split(/[\s-]+/).filter((w) => w && !["mm", "machine"].includes(w) && !"bearings".startsWith(w));
+  const named = MACHINES.filter((m) => words.some((w) => w.length > 1 && !/^\d+$/.test(w) && m.toLowerCase().includes(w)));
+  const machine = named.length === 1 ? named[0] : null;
+  const rest = machine ? words.filter((w) => /^\d+$/.test(w) || !machine.toLowerCase().includes(w)) : words;
+  return { machine, list: BEARINGS.filter((b) => (!machine || machinesOf(b).includes(machine)) && rest.every((w) => `${b.code} ${b.bore} ${b.outer} ${b.width}`.toLowerCase().includes(w))) };
+}
 export const REASONS = ["Breakdown repair", "Planned maintenance", "Wear replacement"];
 
 /** A small repeatable random, so a run can be drawn again from its number. */

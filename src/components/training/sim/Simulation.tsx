@@ -162,7 +162,10 @@ function Round({ guided, seed, onFinish, onLeave, onNew }: { guided: boolean; se
     world.current?.cover(wide && phase === "on" ? 330 : 0, !wide && focus ? 190 : 0);
   }, [wide, focus, phase]);
 
-  const step = nextStep(s, run);
+  const coming = nextStep(s, run);
+  // while the card is open the step is still reading it, so the words match the button below
+  const step = focus === "job" ? { id: "job", title: "Read the job card", hint: `Then press "${guided ? "Next" : "I have read it"}" below it.`, at: "job" } : coming;
+  const first = guided && ["job", "ppe", "size"].includes(step.id) ? step : null;
   useEffect(() => {
     world.current?.guide(guided && phase === "on" ? (step.id === "part" || step.id === "log" ? null : step.at) : null);
   }, [guided, phase, step.at, step.id]);
@@ -358,7 +361,7 @@ function Round({ guided, seed, onFinish, onLeave, onNew }: { guided: boolean; se
               )}
               {!box && !run.handed && (
                 <button type="button" className={focus === "job" ? main : quiet} onClick={() => go(null)}>
-                  {focus === "job" ? "I have read it" : "Step back"}
+                  {focus !== "job" ? "Step back" : guided && coming.id !== "job" ? `Next: ${coming.title.toLowerCase()}` : "I have read it"}
                 </button>
               )}
             </div>
@@ -370,7 +373,7 @@ function Round({ guided, seed, onFinish, onLeave, onNew }: { guided: boolean; se
       {phase === "on" && (
         <>
           <motion.div initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.soft} className="absolute right-4 bottom-4 z-20 hidden h-[min(600px,calc(100dvh-7.5rem))] w-[300px] lg:block">
-            <Handheld s={s} run={run} notice={notice} onChoose={(c) => { setNotice(null); if (c) doIt({ do: "choose", code: c }); }} onLog={(l) => doIt({ do: "log", ...l })} className="h-full" />
+            <Handheld s={s} run={run} notice={notice} first={first} onChoose={(c) => { setNotice(null); if (c) doIt({ do: "choose", code: c }); }} onLog={(l) => doIt({ do: "log", ...l })} className="h-full" />
           </motion.div>
           {!wide && (
             <>
@@ -384,7 +387,7 @@ function Round({ guided, seed, onFinish, onLeave, onNew }: { guided: boolean; se
                       <button type="button" aria-label="Put the handheld away" onClick={() => setPhoneOpen(false)} className={cn(glass, "absolute -top-14 right-0 grid size-11 place-items-center rounded-xl")}>
                         <X className="size-5" />
                       </button>
-                      <Handheld s={s} run={run} notice={notice} onChoose={(c) => { setNotice(null); if (c) doIt({ do: "choose", code: c }); }} onLog={(l) => doIt({ do: "log", ...l })} className="h-full" />
+                      <Handheld s={s} run={run} notice={notice} first={first} onChoose={(c) => { setNotice(null); if (c) doIt({ do: "choose", code: c }); }} onLog={(l) => doIt({ do: "log", ...l })} className="h-full" />
                     </motion.div>
                   </motion.div>
                 )}

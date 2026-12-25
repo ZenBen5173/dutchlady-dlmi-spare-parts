@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { act, BEARINGS, bearing, bestBox, makeScenario, newRun, nextStep, PASS, result, type Act, type Run, type Scenario } from "./pick";
+import { act, BEARINGS, bearing, bestBox, findParts, makeScenario, newRun, nextStep, PASS, result, type Act, type Run, type Scenario } from "./pick";
 import { drawQuiz, QUIZ_LENGTH, TOPICS } from "./course";
 import { seeded } from "./pick";
 
@@ -52,6 +52,20 @@ describe("the right part simulation", () => {
     bad("part", [{ do: "choose", code: "6004-2RS" }, ...perfect(s)]);
     bad("shelf", perfect(s).flatMap((a) => (a.do === "scanShelf" ? [{ do: "scanShelf", bin: "B2-9" } as Act, a] : [a])));
     bad("damaged", perfect(s).filter((a) => a.do !== "aside"));
+  });
+  it("finds parts by code, size or machine, and never gives the answer from the machine alone", () => {
+    const codes = (q: string) => findParts(q).list.map((b) => b.code);
+    expect(codes("20 47")).toEqual(["6204-2RS", "6204-ZZ"]);
+    expect(codes("20x47x14 mm")).toEqual(["6204-2RS", "6204-ZZ"]);
+    expect(codes("6204-zz")).toEqual(["6204-ZZ"]);
+    expect(codes("bearing")).toHaveLength(BEARINGS.length);
+    expect(codes("wr-2804")).toEqual([]);
+    for (const q of ["a3s", "A3S Filler", "filler bearing", "straw", "packer"]) {
+      expect(findParts(q).machine, q).not.toBeNull();
+      for (let seed = 0; seed < 20; seed++) expect(codes(q)).toContain(makeScenario(seed).code);
+      expect(codes(q).length, q).toBe(8);
+    }
+    expect(codes("a3s 20 47")).toEqual(["6204-2RS", "6204-ZZ"]);
   });
   it("gives every bearing its own shelf and size", () => {
     expect(new Set(BEARINGS.map((b) => b.bin)).size).toBe(BEARINGS.length);

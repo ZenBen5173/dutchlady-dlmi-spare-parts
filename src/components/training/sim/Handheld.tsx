@@ -3,27 +3,26 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, BatteryFull, Check, MapPin, Minus, Plus, ScanLine, Search, Signal, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { tween } from "@/lib/motion";
-import { BEARINGS, MACHINES, REASONS, bearing, type Run, type Scenario } from "@/lib/training/pick";
+import { MACHINES, REASONS, bearing, findParts, type Run, type Scenario } from "@/lib/training/pick";
 import { cn } from "@/lib/utils";
 
 /** The storekeeper's handheld: search for a part, see its shelf, and record what was taken. */
 export function Handheld({
-  s, run, notice, onChoose, onLog, className,
+  s, run, notice, first, onChoose, onLog, className,
 }: {
   s: Scenario;
   run: Run;
   /** what the last scan said */
   notice: { text: string; ok: boolean } | null;
+  /** guided run: what still has to be done before searching makes sense */
+  first?: { title: string; hint: string } | null;
   onChoose: (code: string | null) => void;
   onLog: (l: { qty: number; machine: string; reason: string }) => void;
   className?: string;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const found = useMemo(() => {
-    const words = q.toLowerCase().replace(/[x*×]/g, " ").split(/[\s-]+/).filter(Boolean);
-    return BEARINGS.filter((b) => words.every((w) => `${b.code} ${b.bore} ${b.outer} ${b.width}`.toLowerCase().includes(w)));
-  }, [q]);
+  const { list: found, machine } = useMemo(() => findParts(q), [q]);
   const part = open ? bearing(open) : null;
   const stock = (code: string) => s.boxes.filter((b) => b.code === code && !run.aside.includes(b.id)).reduce((n, b) => n + b.pcs, 0);
   const screen = run.logged ? "saved" : run.taken ? "record" : part ? "part" : "search";
@@ -46,11 +45,23 @@ export function Handheld({
           <motion.div key={screen + open} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10, transition: { duration: 0.1 } }} transition={tween("fast")} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
             {screen === "search" && (
               <>
+                {first && (
+                  <div className="mb-3 rounded-lg bg-[#123a6b] px-3 py-2.5 text-white">
+                    <p className="text-xs text-white/85">Do this first</p>
+                    <p className="font-semibold">{first.title}</p>
+                    <p className="text-white/90">{first.hint}</p>
+                  </div>
+                )}
                 <label className="relative block">
                   <Search className="absolute top-3 left-3 size-4 text-[#60646c]" />
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code or size in mm" aria-label="Search by code or size" autoComplete="off" className="h-10 w-full rounded-lg border border-[#d9d9e0] bg-white pr-3 pl-9 text-sm outline-none focus:border-[#3e63dd] focus:ring-3 focus:ring-[#3e63dd]/20" />
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code, size or machine" aria-label="Search by code, size or machine" autoComplete="off" className="h-10 w-full rounded-lg border border-[#d9d9e0] bg-white pr-3 pl-9 text-sm outline-none focus:border-[#3e63dd] focus:ring-3 focus:ring-[#3e63dd]/20" />
                 </label>
-                <div className="mt-3 mb-1 grid grid-cols-[1fr_auto] px-2 text-xs text-[#60646c]">
+                {machine && found.length > 1 && (
+                  <p className="mt-3 rounded-lg bg-[#edf2fe] px-3 py-2.5" role="status">
+                    <b className="font-semibold">{found.length} bearings fit the {machine}.</b> Measure the old one on the bench to know which.
+                  </p>
+                )}
+                <div className={cn("mt-3 mb-1 grid grid-cols-[1fr_auto] px-2 text-xs text-[#60646c]", !found.length && "hidden")}>
                   <span>Bearing</span>
                   <span>Hole x outside x width</span>
                 </div>
@@ -66,7 +77,15 @@ export function Handheld({
                     </li>
                   ))}
                 </ul>
-                {!found.length && <p className="px-2 py-6 text-center text-[#60646c]">No bearing with that code or size.</p>}
+                {!found.length && (
+                  <div className="px-2 py-6 text-center">
+                    <p className="font-semibold">Nothing found</p>
+                    <p className="mt-1 text-[#60646c]">Measure the old bearing on the bench, then type its sizes, like 20 47.</p>
+                    <button type="button" onClick={() => setQ("")} className="mt-3 min-h-10 rounded-lg border border-[#d9d9e0] px-4 font-medium transition-colors hover:border-[#3e63dd]">
+                      Show all bearings
+                    </button>
+                  </div>
+                )}
               </>
             )}
 
