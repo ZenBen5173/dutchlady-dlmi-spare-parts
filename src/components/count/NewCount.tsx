@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Factory, HelpCircle, Loader2, Lock, Searc
 import { useCountEnv } from "./CountEnv";
 import { Modal, PartImage } from "@/components/ui";
 import { HelpPopover } from "@/components/ui/help-popover";
+import { shelvesOf } from "@/lib/boxes";
 import { shelfOf, type PickPart } from "@/lib/counts";
 import { tween } from "@/lib/motion";
 import { cn, errMsg } from "@/lib/utils";
@@ -22,6 +23,12 @@ function state(ids: number[], picked: Set<number>, locked: Set<number>) {
   const n = free.filter((id) => picked.has(id)).length;
   return n === 0 ? ("none" as const) : n === free.length ? ("all" as const) : ("some" as const);
 }
+
+const shelfOrder = new Intl.Collator("en", { numeric: true });
+const binsOf = (p: PickPart): (string | null)[] => {
+  const list = shelvesOf(p.bin);
+  return list.length ? list : [null];
+};
 
 export function NewCount() {
   const router = useRouter();
@@ -61,9 +68,11 @@ export function NewCount() {
   // racks → shelves → bins, in walking order
   const racks = useMemo(() => {
     const out = new Map<string, Map<string, Map<string, PickPart[]>>>();
-    for (const p of parts ?? []) {
-      const { rack, shelf } = shelfOf(p.bin);
-      const bin = p.bin?.trim() || "No bin";
+    // a part kept in two bins shows under both, so neither place is forgotten
+    const places = (parts ?? []).flatMap((p) => binsOf(p).map((bin) => ({ p, bin })));
+    for (const { p, bin: place } of places.sort((x, y) => Number(!x.bin) - Number(!y.bin) || shelfOrder.compare(x.bin ?? "", y.bin ?? ""))) {
+      const { rack, shelf } = shelfOf(place);
+      const bin = place ?? "No bin";
       if (!out.has(rack)) out.set(rack, new Map());
       const shelves = out.get(rack)!;
       if (!shelves.has(shelf)) shelves.set(shelf, new Map());
@@ -99,7 +108,7 @@ export function NewCount() {
   }, [parts, q]);
 
   const chosen = useMemo(() => (parts ?? []).filter((p) => picked.has(p.id)), [parts, picked]);
-  const chosenBins = useMemo(() => [...new Set(chosen.map((p) => p.bin?.trim() || "No bin"))], [chosen]);
+  const chosenBins = useMemo(() => [...new Set(chosen.flatMap((p) => binsOf(p).map((b) => b ?? "No bin")))], [chosen]);
   const suggested = useMemo(() => {
     if (!chosen.length) return "";
     const day = new Date().toLocaleDateString("en-MY", { day: "numeric", month: "short" });
@@ -263,7 +272,7 @@ export function NewCount() {
       ) : mode === "shelves" ? (
         <div className="grid gap-3 md:grid-cols-2">
           {racks.map(([rack, shelves]) => {
-            const rackIds = [...shelves.values()].flatMap((b) => [...b.values()].flat().map((p) => p.id));
+            const rackIds = [...new Set([...shelves.values()].flatMap((b) => [...b.values()].flat().map((p) => p.id)))];
             const rs = state(rackIds, picked, locked);
             return (
               <div key={rack} className="card overflow-hidden">
@@ -277,7 +286,7 @@ export function NewCount() {
                 </div>
                 <div className="divide-y divide-border">
                   {[...shelves].map(([shelf, bins]) => {
-                    const ids = [...bins.values()].flat().map((p) => p.id);
+                    const ids = [...new Set([...bins.values()].flat().map((p) => p.id))];
                     const ss = state(ids, picked, locked);
                     return (
                       <div key={shelf} className="flex items-start gap-3 px-4 py-2.5">

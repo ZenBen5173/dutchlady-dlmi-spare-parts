@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASSUMED, costsFrom, expectedStop, machineKey, roughly, stopRisk } from "./downtime";
+import { ASSUMED, costsFrom, expectedStop, machineKey, roughly, stopRisk, worthShowing } from "./downtime";
 
 /** Used about once every 10 days, known well. */
 const need = { alpha: 100, beta: 1000, size: 1 };
@@ -31,6 +31,14 @@ describe("cost of downtime", () => {
     expect(r.wait.ifStopped).toBe(3 * 16 * 2000 + 500);
     expect(stopRisk(need, 0, 14, 1, costsFrom([{ key: machineKey(1), value: 1 }])).best).toBe("wait");
     expect(stopRisk(need, 0, 2, 1, costs).express).toBeNull();
+  });
+
+  it("keeps a small chance on the list when express clearly pays", () => {
+    const rare = { alpha: 100, beta: 40000, size: 1 };
+    const r = stopRisk(rare, 0, 14, 1, costsFrom([{ key: machineKey(1), value: 10000 }]));
+    expect(r.wait.chance).toBeLessThan(0.1);
+    expect(worthShowing(r)).toBe(true);
+    expect(worthShowing(stopRisk(rare, 0, 14, 1, costs))).toBe(false);
   });
 
   it("rounds estimates to two figures", () => {

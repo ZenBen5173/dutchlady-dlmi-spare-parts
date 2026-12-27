@@ -14,6 +14,7 @@ import {
   User,
   Wrench,
 } from "lucide-react";
+import { nextPage } from "@/lib/nextPage";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { usernameToEmail } from "@/lib/utils";
 
@@ -42,8 +43,8 @@ export default function LoginPage() {
   // demo only: the GitHub / Google buttons aren't connected yet, so they just say so
   const [soon, setSoon] = useState<"GitHub" | "Google" | null>(null);
 
-  const goHome = () => {
-    router.replace("/");
+  const goOn = () => {
+    router.replace(nextPage(new URLSearchParams(window.location.search).get("next")));
     router.refresh();
   };
   const fail = (msg: string) => {
@@ -64,7 +65,7 @@ export default function LoginPage() {
       fail("Wrong name or password.");
       return;
     }
-    goHome();
+    goOn();
   }
 
   const rise = (i: number) =>

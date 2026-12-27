@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { nextPage } from "@/lib/nextPage";
 
 const SETUP_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DLMI Spare Parts</title></head>
 <body style="font-family:system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 24px;color:#1f2937">
@@ -48,14 +49,16 @@ export async function middleware(request: NextRequest) {
   const isLogin = request.nextUrl.pathname.startsWith("/login");
 
   if (!user && !isLogin) {
+    // back to the scanned label or shared link after signing in
+    const wanted = request.nextUrl.pathname + request.nextUrl.search;
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.search = "";
+    if (wanted !== "/") url.searchParams.set("next", wanted);
     return NextResponse.redirect(url);
   }
   if (user && isLogin) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(new URL(nextPage(request.nextUrl.searchParams.get("next")), request.url));
   }
   return response;
 }

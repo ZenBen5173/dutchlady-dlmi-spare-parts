@@ -89,6 +89,10 @@ export function stopRisk(need: Need, qty: number, normalDays: number, machine: n
 
 /** Below this the part is very likely to arrive in time. */
 export const WORTH_SHOWING = 0.1;
+/** A small chance on a costly machine still counts when express saves this many times its fee. */
+const CLEAR_GAIN = 10;
+
+export const worthShowing = ({ wait, express }: StopRisk) => wait.chance >= WORTH_SHOWING || (!!express && wait.expected - express.expected >= CLEAR_GAIN * Math.max(1, express.fee));
 
 /** Two figures at most: these are estimates, and RM 95,712 would look measured. */
 export function roughly(n: number) {

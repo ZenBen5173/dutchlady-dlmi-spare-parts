@@ -1,3 +1,4 @@
+import { isRest } from "./orders";
 import { fairPrice, type PartPrice, type PriceEntry } from "./prices";
 
 // What has really been saved, counted only from things that happened. Nothing here is a forecast.
@@ -25,7 +26,8 @@ export interface PlacedOrder {
   title: string;
   supplier_id: number | null;
   status: string;
-  ordered_at: string | null;
+  arrived_at: string | null;
+  notes?: string | null;
   purchase_order_lines: { id: number }[];
 }
 export interface ApprovedClaim {
@@ -72,7 +74,7 @@ export function priceSavings(prices: PaidPrice[]): Saving[] {
 }
 
 /**
- * One delivery saved for each order that holds several parts. The real number can't be known, as some parts would have
+ * One delivery saved for each order that came with several parts. The real number can't be known, as some parts would have
  * been ordered together anyway, so an order never counts for more than one. The shipping noted with the order's own
  * prices is used first, then the supplier's usual delivery cost.
  */
@@ -80,9 +82,9 @@ export function shippingSavings(orders: PlacedOrder[], shippingOf: Map<number, n
   return orders.flatMap((o): Saving[] => {
     const n = o.purchase_order_lines.length;
     const cost = paidShipping.get(o.id) ?? shippingOf.get(o.supplier_id ?? -1) ?? 0;
-    if (!o.ordered_at || o.status === "cancelled" || n < 2 || cost <= 0) return [];
+    if (!o.arrived_at || isRest(o.notes) || n < 2 || cost <= 0) return [];
     return [{
-      key: `ship-${o.id}`, kind: "shipping", on: localDay(o.ordered_at), amount: cents(cost), estimated: true, title: o.title,
+      key: `ship-${o.id}`, kind: "shipping", on: localDay(o.arrived_at), amount: cents(cost), estimated: true, title: o.title,
       detail: `${n} parts in one delivery`, href: `/purchasing/orders/${o.id}`,
     }];
   });

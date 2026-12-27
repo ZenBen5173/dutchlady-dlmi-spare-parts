@@ -61,4 +61,12 @@ describe("stock model", () => {
     expect(e.usage.model.accuracy).toBeGreaterThan(0.7);
     expect(e.usage.model.recall).toBeGreaterThan(0.7);
   });
+
+  it("looks over the whole lead time for stock-outs, not only the usage window", () => {
+    const day = (d: number) => new Date(Date.parse("2026-01-01T00:00:00Z") + d * 86_400_000).toISOString();
+    const row = (id: number, d: number, part_id: number, qty: number, balance_after: number) => ({ id, part_id, type: qty > 0 ? "receive" : "take", qty, balance_after, reason: null, created_at: day(d) }) as ModelMovement;
+    const rows = [row(1, 0, 1, 20, 20), ...Array.from({ length: 20 }, (_, i) => row(2 + i, 5 * (i + 1), 1, -1, 19 - i)), row(99, 200, 2, 5, 5)];
+    // it runs out on day 100, so the weekly checks on days 42 to 98 come within 60 days of it
+    expect(evaluate(rows, { nParts: 10, leadDays: () => 60 }).stockout!.model.positives).toBe(9);
+  });
 });

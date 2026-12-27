@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, Trash2, Wand2, Wrench } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { Modal, Toast } from "@/components/ui";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { StatusBadge, type Status } from "@/components/ui/status-badge";
+import { checkServices, type Checked } from "@/lib/readiness";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { cn, errMsg, fmtDate } from "@/lib/utils";
 import { isDemo } from "@/lib/demo/flag";
@@ -25,13 +26,14 @@ interface Plan {
   service_plan_parts: PlanPart[];
 }
 
-const shortParts = (p: Plan) => p.service_plan_parts.filter((x) => x.parts.qty_unknown || x.parts.qty_on_hand < x.qty);
+type Stock = Map<number, Checked<PlanPart>[]>;
 
 /** Service readiness for one machine, from the plans attached to it. */
-function machineStatus(plans: Plan[]): { status: Status; missing: PlanPart[] } {
+function machineStatus(plans: Plan[], stock: Stock): { status: Status; missing: Checked<PlanPart>[] } {
   if (plans.length === 0) return { status: { key: "none", label: "No service planned", tone: "grey" }, missing: [] };
-  const missing = plans.flatMap(shortParts);
+  const missing = plans.flatMap((p) => (stock.get(p.id) ?? []).filter((x) => x.short));
   if (missing.length > 0) return { status: { key: "missing", label: `Missing ${missing.length} ${missing.length === 1 ? "part" : "parts"}`, tone: "red" }, missing };
+  if (plans.some((p) => !p.service_plan_parts.length)) return { status: { key: "none", label: "No parts listed", tone: "grey" }, missing: [] };
   return { status: { key: "ready", label: "Ready", tone: "green" }, missing: [] };
 }
 
@@ -59,6 +61,8 @@ export function ServiceReadiness() {
     load();
   }, []);
 
+  const stock: Stock = useMemo(() => checkServices(plans ?? []), [plans]);
+
   if (!plans) return null;
 
   // machines that have a plan, plus any plans not tied to a machine
@@ -72,7 +76,7 @@ export function ServiceReadiness() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="section-title">Service readiness</h2>
         <HelpPopover label="What does service readiness mean?">
-          <p><strong>Ready</strong>: every part the machine&apos;s planned service needs is in stock.</p>
+          <p><strong>Ready</strong>: every part the machine&apos;s planned service needs is in stock. Services share the same stock, and the earliest one gets it first.</p>
           <p><strong>Missing N parts</strong>: some service parts are short — order them before the service day. Click to see which.</p>
           <p><strong>No service planned</strong>: no upcoming service is set for this machine.</p>
         </HelpPopover>
@@ -88,7 +92,7 @@ export function ServiceReadiness() {
       ) : (
         <div className="flex flex-wrap gap-2">
           {withPlans.map(({ machine, plans: mp }) => {
-            const { status, missing } = machineStatus(mp);
+            const { status, missing } = machineStatus(mp, stock);
             const canOpen = missing.length > 0;
             return (
               <div key={machine.id} className="rounded-xl border border-slate-200 p-2.5">
@@ -101,13 +105,13 @@ export function ServiceReadiness() {
                 </button>
                 {canOpen && expanded === machine.id && (
                   <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-sm">
-                    {missing.map((x) => (
-                      <li key={x.parts.id} className="flex items-center justify-between gap-3">
+                    {missing.map((x, i) => (
+                      <li key={i} className="flex items-center justify-between gap-3">
                         <Link href={`/parts/${x.parts.id}`} className="min-w-0 truncate hover:underline">
                           {x.parts.description ?? x.parts.code}
                         </Link>
                         <span className="shrink-0 text-xs font-medium text-red-600">
-                          need {x.qty} · have {x.parts.qty_unknown ? "?" : x.parts.qty_on_hand}
+                          need {x.qty} · have {x.parts.qty_unknown ? "?" : x.have}
                         </span>
                       </li>
                     ))}
@@ -118,7 +122,7 @@ export function ServiceReadiness() {
           })}
           {anyMachine.length > 0 &&
             (() => {
-              const { status } = machineStatus(anyMachine);
+              const { status } = machineStatus(anyMachine, stock);
               return (
                 <div className="rounded-xl border border-slate-200 p-2.5">
                   <span className="mr-2 text-sm font-medium">Any machine</span>
@@ -129,7 +133,7 @@ export function ServiceReadiness() {
         </div>
       )}
 
-      <ServicesDialog open={open} onClose={() => setOpen(false)} plans={plans} editable={editable} machines={machines} machineName={machineName} reload={load} say={say} />
+      <ServicesDialog open={open} onClose={() => setOpen(false)} plans={plans} stock={stock} editable={editable} machines={machines} machineName={machineName} reload={load} say={say} />
       <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
     </section>
   );
@@ -139,6 +143,7 @@ function ServicesDialog({
   open,
   onClose,
   plans,
+  stock,
   editable,
   machines,
   machineName,
@@ -148,6 +153,7 @@ function ServicesDialog({
   open: boolean;
   onClose: () => void;
   plans: Plan[];
+  stock: Stock;
   editable: boolean;
   machines: { id: number; name: string }[];
   machineName: (id: number | null) => string;
@@ -210,7 +216,8 @@ function ServicesDialog({
         )}
         <div className="max-h-[50vh] space-y-3 overflow-y-auto">
           {plans.map((p) => {
-            const short = shortParts(p);
+            const needs = stock.get(p.id) ?? [];
+            const short = needs.filter((x) => x.short);
             return (
               <div key={p.id} className="rounded-xl border border-slate-200 p-3">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -240,18 +247,17 @@ function ServicesDialog({
                   )}
                 </div>
                 <div className="space-y-1">
-                  {p.service_plan_parts
-                    .slice()
-                    .sort((a, b) => Number(a.parts.qty_on_hand >= a.qty) - Number(b.parts.qty_on_hand >= b.qty))
+                  {[...needs]
+                    .sort((a, b) => Number(b.short) - Number(a.short))
                     .map((x) => {
-                      const ok = !x.parts.qty_unknown && x.parts.qty_on_hand >= x.qty;
+                      const ok = !x.short;
                       return (
                         <div key={x.parts.id} className="flex items-center gap-2 text-sm">
                           <Link href={`/parts/${x.parts.id}`} className="min-w-0 flex-1 truncate hover:underline">
                             {x.parts.description ?? x.parts.code}
                           </Link>
                           <span className={ok ? "text-xs text-emerald-700" : "text-xs font-semibold text-red-600"}>
-                            need {x.qty} · have {x.parts.qty_unknown ? "?" : x.parts.qty_on_hand}
+                            need {x.qty} · have {x.parts.qty_unknown ? "?" : x.have}
                           </span>
                           {editable && (
                             <button className="p-1 text-slate-300 hover:text-red-600" onClick={() => removePart(p.id, x.parts.id)} aria-label="Remove part">

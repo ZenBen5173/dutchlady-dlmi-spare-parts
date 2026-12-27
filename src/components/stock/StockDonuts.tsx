@@ -63,7 +63,7 @@ export function StockDonuts({ kpi }: { kpi: Kpis | null | undefined }) {
             caption="parts"
             segments={[
               { label: "Out of stock", value: kpi.out_of_stock, tint: COLORS.out },
-              { label: "1 left", value: kpi.at_risk, tint: COLORS.risk },
+              { label: "Low stock", value: kpi.at_risk, tint: COLORS.risk },
               { label: "In stock", value: kpi.in_stock, tint: COLORS.ok },
             ]}
           />

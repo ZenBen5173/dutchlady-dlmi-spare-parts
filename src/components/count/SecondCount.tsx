@@ -4,6 +4,7 @@ import { Check, Loader2 } from "lucide-react";
 import { NumberPad } from "./NumberPad";
 import { LineRow } from "./LineRow";
 import { Modal, PartImage } from "@/components/ui";
+import { shelvesOf } from "@/lib/boxes";
 import { REASONS, todo, type StockCountLine } from "@/lib/counts";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,7 @@ export function SecondCount({
 
   if (!line) return null;
   const p = line.part;
+  const places = shelvesOf(p.bin).length;
 
   async function saveCount() {
     if (!line || draft === "" || busy) return;
@@ -61,10 +63,11 @@ export function SecondCount({
           <span className="min-w-0 flex-1">
             <span className="block font-medium leading-snug">{p.description ?? p.code}</span>
             <span className="text-sm text-muted-foreground">
-              Bin <b className="text-foreground">{p.bin ?? "—"}</b> · {p.code}
+              {places > 1 ? "Bins" : "Bin"} <b className="text-foreground">{p.bin ?? "—"}</b> · {p.code}
             </span>
           </span>
         </div>
+        {places > 1 && <p className="mb-3 text-center text-sm font-medium">Count all {places} bins and enter the total.</p>}
         <NumberPad part={p} value={draft} onChange={setDraft} onEnter={saveCount} />
         <button className="btn-primary mt-5 w-full py-3" disabled={draft === "" || busy} onClick={saveCount}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Save second count

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Mic, Minus, Plus, Square } from "lucide-react";
+import { Check, Loader2, Mic, Minus, Plus, Square } from "lucide-react";
 import { Modal } from "./ui";
 import { REASONS, parseChat } from "@/lib/chatParser";
 import { useSpeech } from "@/lib/useSpeech";
@@ -34,6 +34,8 @@ export function MovementModal({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // lines already saved: when a later line fails, trying again must not take these twice
+  const [saved, setSaved] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     if (!open) return;
@@ -46,7 +48,10 @@ export function MovementModal({
     setReason("");
     setNote("");
     setError(null);
-  }, [open, parts, initialType]);
+    setSaved(new Set());
+    // only when it opens: the parts are new objects after each saved line
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // say it instead of filling it in: "took 2 for A3S breakdown" sets take, 2, the machine and the reason
   const [heard, setHeard] = useState("");
@@ -73,36 +78,40 @@ export function MovementModal({
     [stations, machineId],
   );
 
+  // a return is logged in full at once: only a take can be finished later
+  const grab = type === "take" && quick;
+
   async function submit() {
     setBusy(true);
     setError(null);
     const sb = supabaseBrowser();
-    let done = 0;
+    const done = new Set(saved);
     for (const p of parts) {
       const q = qty[p.id] ?? 0;
-      if (q <= 0) continue;
+      if (q <= 0 || done.has(p.id)) continue;
       const { error } = await sb.rpc("record_movement", {
         p_part_id: p.id,
         p_type: type,
         p_qty: q,
-        p_machine_id: quick || machineId === "" ? null : machineId,
-        p_station_id: quick || stationId === "" ? null : stationId,
-        p_reason: quick ? null : reason || null,
+        p_machine_id: grab || machineId === "" ? null : machineId,
+        p_station_id: grab || stationId === "" ? null : stationId,
+        p_reason: grab ? null : reason || null,
         p_note: note || null,
-        p_pending: type === "take" && quick,
+        p_pending: grab,
       });
       if (error) {
         setBusy(false);
         setError(`${p.code}: ${errMsg(error)}`);
         return;
       }
-      done++;
+      done.add(p.id);
+      setSaved(new Set(done));
     }
     setBusy(false);
     onClose();
     const verb = type === "take" ? "Took" : "Returned";
     onDone(
-      `${verb} ${done} part${done === 1 ? "" : "s"}${type === "take" && quick ? " · finish the details in My logs" : ""}`,
+      `${verb} ${done.size} part${done.size === 1 ? "" : "s"}${grab ? " · finish the details in My logs" : ""}`,
       true,
     );
   }
@@ -131,6 +140,7 @@ export function MovementModal({
           <button
             key={t}
             onClick={() => setType(t)}
+            disabled={saved.size > 0}
             className={cn(
               "rounded-lg py-2 text-sm font-semibold",
               type === t ? "bg-card shadow-sm" : "text-slate-500",
@@ -145,16 +155,24 @@ export function MovementModal({
         {parts.map((p) => {
           const q = qty[p.id] ?? 1;
           const after = type === "take" ? p.qty_on_hand - q : p.qty_on_hand + q;
+          const done = saved.has(p.id);
           return (
             <div key={p.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{p.description ?? p.code}</div>
                 <div className="text-xs text-slate-500">{p.code}</div>
-                <div className={cn("text-xs", after < 0 ? "text-red-600" : "text-slate-500")}>
-                  {p.qty_on_hand} → <b>{after}</b> {p.unit}
-                </div>
+                {!done && (
+                  <div className={cn("text-xs", after < 0 ? "text-red-600" : "text-slate-500")}>
+                    {p.qty_on_hand} → <b>{after}</b> {p.unit}
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-1">
+              {done && (
+                <span className="flex items-center gap-1 text-sm font-medium text-emerald-700">
+                  <Check className="size-4" /> {q} {type === "take" ? "taken" : "returned"}
+                </span>
+              )}
+              <div className={cn("flex items-center gap-1", done && "hidden")}>
                 <button
                   className="grid size-9 place-items-center rounded-lg border border-slate-300"
                   onClick={() => setQty({ ...qty, [p.id]: Math.max(0, q - 1) })}
@@ -190,7 +208,7 @@ export function MovementModal({
         </label>
       )}
 
-      {(!quick || type === "return") && (
+      {!grab && (
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label">Machine</label>

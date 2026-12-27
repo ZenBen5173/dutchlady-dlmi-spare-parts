@@ -133,6 +133,46 @@ describe("changes", () => {
     expect(p.qty_on_hand).toBe(had + 4);
   });
 
+  describe("a delivery that comes short", () => {
+    const placed = async (qty: number[]) => {
+      const busy = new Set([...b.t.purchase_order_lines, ...b.t.stock_count_lines].map((l) => l.part_id));
+      const parts = b.t.parts.filter((x) => x.qty_on_hand > 0 && !busy.has(x.id) && !b.t.restock_tasks.some((k) => k.part_id === x.id)).slice(0, qty.length);
+      const { data } = await rpc("create_purchase_order", { p_supplier_id: 1, p_lines: parts.map((p, i) => ({ part_id: p.id, qty: qty[i] })) });
+      await rpc("advance_purchase_order", { p_order_id: data.id, p_status: "ordered", p_expected_on: "2026-12-01" });
+      return { id: data.id as number, parts, lines: b.t.purchase_order_lines.filter((l) => l.order_id === data.id) };
+    };
+    const receive = (id: number, lines: Row[], qty: number[], rest?: string) =>
+      rpc("advance_purchase_order", { p_order_id: id, p_status: "arrived", p_received: lines.map((l, i) => ({ line_id: l.id, qty: qty[i] })), p_rest_on: rest });
+    const open = (part: number) => b.t.restock_tasks.filter((k) => k.part_id === part && ["alerted", "ordered"].includes(k.status));
+
+    it("keeps the rest on an order of its own", async () => {
+      const { id, parts, lines } = await placed([10, 3]);
+      const had = parts[0].qty_on_hand;
+      await receive(id, lines, [4, 3], "2027-01-15");
+      const rest = b.t.purchase_orders.at(-1)!;
+      expect(rest).toMatchObject({ status: "ordered", expected_on: "2027-01-15", notes: `Rest of PO-${String(id).padStart(4, "0")}`, arrived_at: null });
+      expect(b.t.purchase_order_lines.filter((l) => l.order_id === rest.id)).toMatchObject([{ part_id: parts[0].id, qty: 6, received_qty: null }]);
+      expect(b.t.purchase_orders.find((o) => o.id === id)).toMatchObject({ status: "arrived", expected_on: "2026-12-01" });
+      expect(open(parts[0].id)).toMatchObject([{ status: "ordered", order_id: rest.id }]);
+      expect(open(parts[1].id)).toEqual([]);
+      await receive(rest.id, b.t.purchase_order_lines.filter((l) => l.order_id === rest.id), [6]);
+      expect(parts[0].qty_on_hand).toBe(had + 10);
+      expect(open(parts[0].id)).toEqual([]);
+      expect(b.t.purchase_orders.at(-1)).toBe(rest);
+    });
+
+    it("closes the order when nothing more will come", async () => {
+      const { id, parts, lines } = await placed([2, 2]);
+      const count = b.t.purchase_orders.length;
+      await rpc("record_movement", { p_part_id: parts[0].id, p_type: "take", p_qty: parts[0].qty_on_hand });
+      // running out while it is on its way does not ask for a second order
+      expect(open(parts[0].id)).toMatchObject([{ status: "ordered", order_id: id }]);
+      await receive(id, lines, [0, 2]);
+      expect(b.t.purchase_orders).toHaveLength(count);
+      expect(open(parts[0].id)).toMatchObject([{ status: "alerted", order_id: null }]);
+    });
+  });
+
   it("signs off a waiting count", async () => {
     const waiting = b.t.stock_counts.find((c) => c.submitted_at && c.status === "open")!;
     expect((await rpc("post_stock_count", { p_count_id: waiting.id })).data).toBe(1);

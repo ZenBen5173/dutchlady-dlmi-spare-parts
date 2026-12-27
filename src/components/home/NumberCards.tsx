@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { rm } from "@/components/reports/common";
+import { all } from "@/components/reports/useSpend";
 import type { Kpis } from "@/components/stock/StockDonuts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLastSeen } from "@/lib/lastSeen";
@@ -15,14 +16,11 @@ function useMonthlyTakes() {
   useEffect(() => {
     const now = new Date();
     const since = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-    supabaseBrowser()
-      .from("stock_movements")
-      .select("qty, created_at")
-      .eq("type", "take")
-      .gte("created_at", since.toISOString())
-      .order("created_at", { ascending: false })
-      .limit(1000)
-      .then(({ data }) => setMonths(data ? byMonth(data.map((m) => ({ at: m.created_at as string, n: Math.abs(m.qty as number) })), now) : null));
+    const sb = supabaseBrowser();
+    all<{ qty: number; created_at: string }>((a, b) => sb.from("stock_movements").select("qty, created_at").eq("type", "take").gte("created_at", since.toISOString()).order("id").range(a, b)).then(
+      (moves) => setMonths(byMonth(moves.map((m) => ({ at: m.created_at, n: Math.abs(m.qty) })), now)),
+      () => setMonths(null),
+    );
   }, [setMonths]);
   return months;
 }

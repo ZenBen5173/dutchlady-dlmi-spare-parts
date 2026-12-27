@@ -5,6 +5,7 @@ import { Check, Loader2, Warehouse } from "lucide-react";
 import { useCountEnv } from "./CountEnv";
 import { NumberPad } from "./NumberPad";
 import { Empty, PartImage } from "@/components/ui";
+import { shelvesOf } from "@/lib/boxes";
 import type { StockCountLine } from "@/lib/counts";
 import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export function Counter({
 
   if (!line) return <Empty title="This count has no parts" />;
   const p = line.part;
+  const places = shelvesOf(p.bin).length;
   const binParts = lines.filter((l) => (l.part.bin ?? "") === (p.bin ?? ""));
 
   async function confirm() {
@@ -71,11 +73,20 @@ export function Counter({
           <div className="flex items-center justify-between gap-3 bg-primary px-5 py-3 text-primary-foreground">
             <span className="flex items-center gap-2">
               <Warehouse className="size-5 opacity-80" />
-              <span className="text-xs uppercase tracking-wide opacity-80">Go to bin</span>
-              <span className="figure">{p.bin ?? "—"}</span>
+              <span className="text-xs uppercase tracking-wide opacity-80">{places > 1 ? "Go to bins" : "Go to bin"}</span>
+              <span className={places > 1 ? "figure-sm" : "figure"}>
+                {places > 1
+                  ? shelvesOf(p.bin).map((b, i) => (
+                      <span key={b} className="whitespace-nowrap">
+                        {i > 0 && " + "}
+                        {b}
+                      </span>
+                    ))
+                  : (p.bin ?? "—")}
+              </span>
             </span>
             <span className="text-xs tabular-nums opacity-80">
-              {binParts.indexOf(line) + 1} of {binParts.length} in this bin
+              {binParts.indexOf(line) + 1} of {binParts.length} {places > 1 ? "in these bins" : "in this bin"}
             </span>
           </div>
 
@@ -104,6 +115,7 @@ export function Counter({
           </div>
 
           <div className="border-t border-border bg-muted/40 px-5 py-5">
+            {places > 1 && <p className="mb-3 text-center text-sm font-medium">Count all {places} bins and enter the total.</p>}
             <NumberPad part={p} value={draft} onChange={setDraft} onEnter={confirm} />
             <div className="mx-auto mt-4 flex max-w-sm gap-2">
               <button className="btn-secondary flex-1" onClick={() => setCur((cur + 1) % lines.length)}>

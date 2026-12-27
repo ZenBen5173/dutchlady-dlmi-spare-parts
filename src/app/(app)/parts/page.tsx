@@ -221,7 +221,7 @@ export default function PartsPage() {
           ...(p.is_critical ? [{ label: "Critical", tone: "warn" as const, title: "A breakdown part, keep it stocked" }] : []),
         ];
       },
-      ribbon: (row) => ((row as Row).part.stock_status === "risk" ? { text: "Last one", color: "#ab6400", icon: TriangleAlert } : undefined),
+      ribbon: (row) => ((row as Row).part.stock_status === "risk" ? { text: (row as Row).part.qty_on_hand === 1 ? "Last one" : "Low stock", color: "#ab6400", icon: TriangleAlert } : undefined),
       action: {
         label: "Take",
         doneLabel: "Opening",

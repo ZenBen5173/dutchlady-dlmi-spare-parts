@@ -15,7 +15,7 @@ export function useSaved(): { saved: Saving[] | null; error: string | null } {
     const sb = supabaseBrowser();
     Promise.all([
       all<PaidPrice>((a, b) => sb.from("part_prices").select("*, parts(id, code, description)").order("id").range(a, b)),
-      all<PlacedOrder>((a, b) => sb.from("purchase_orders").select("id, title, supplier_id, status, ordered_at, purchase_order_lines(id)").not("ordered_at", "is", null).order("id").range(a, b)),
+      all<PlacedOrder>((a, b) => sb.from("purchase_orders").select("id, title, supplier_id, status, notes, arrived_at, purchase_order_lines(id)").not("arrived_at", "is", null).order("id").range(a, b)),
       all<ApprovedClaim>((a, b) =>
         sb.from("warranty_claims").select("movement_id, updated_at, stock_movements(qty, parts(id, code, description, unit_price, price_estimated))").eq("status", "approved").order("movement_id").range(a, b),
       ),

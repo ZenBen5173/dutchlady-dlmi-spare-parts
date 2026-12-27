@@ -1,7 +1,7 @@
 import { splitTake, type Box } from "../boxes";
 import { isBig, todo, type StockCountLine } from "../counts";
 import { machineWarnings, warningText, type MachineCheck, type WatchMove } from "../machineWatch";
-import { orderRef } from "../orders";
+import { orderRef, restNote } from "../orders";
 import { derive, nextId, notify, task } from "./fill";
 import { QueryError, type Row } from "./query";
 import type { Tables } from "./views";
@@ -25,6 +25,12 @@ const text = (s: unknown) => String(s ?? "").trim() || null;
 const OPEN_TASK = ["alerted", "registered_in_sap"];
 
 const partOf = ({ t }: Ctx, id: number) => t.parts.find((p) => p.id === id) ?? fail("Part not found");
+const openTask = ({ t }: Ctx, part: number) => t.restock_tasks.find((x) => x.part_id === part && [...OPEN_TASK, "ordered"].includes(x.status));
+/** The order that is already bringing this part in, if there is one. */
+const openOrderOf = ({ t }: Ctx, part: number) => {
+  const ids = new Set(t.purchase_order_lines.filter((l) => l.part_id === part).map((l) => l.order_id));
+  return t.purchase_orders.find((o) => ids.has(o.id) && ["quotation", "ordered"].includes(o.status));
+};
 const lockOf = ({ t }: Ctx, part: number): number | null => {
   const open = new Set(t.stock_counts.filter((c) => c.status === "open").map((c) => c.id));
   return t.stock_count_lines.find((l) => l.part_id === part && open.has(l.count_id))?.count_id ?? null;
@@ -73,7 +79,12 @@ function move(c: Ctx, a: { part: number; type: string; qty: number; machine?: nu
   c.t.stock_movements.push(m);
   moveBoxes(c, m, a.box ?? null);
   if (p.qty_on_hand <= 0 && had > 0) {
-    if (!c.t.restock_tasks.some((x) => x.part_id === p.id && [...OPEN_TASK, "ordered"].includes(x.status))) c.changed("restock_tasks", "INSERT", task(c.t, p, "alerted", Date.now()));
+    if (!openTask(c, p.id)) {
+      const order = openOrderOf(c, p.id);
+      const placed = order?.status === "ordered";
+      const link = order ? { order_id: order.id, po_number: placed ? orderRef(order.id) : null, ordered_by: order.ordered_by, ordered_at: order.ordered_at } : {};
+      c.changed("restock_tasks", "INSERT", task(c.t, p, placed ? "ordered" : "alerted", Date.now(), link));
+    }
     c.changed("notifications", "INSERT", notify(c.t, c.me, "out_of_stock", `Out of stock: ${p.code}`, `Order ${p.description ?? p.code} now.`, `/parts/${p.id}`));
   }
   if (m.type === "take") watchMachine(c, m);
@@ -94,6 +105,31 @@ function putLine(c: Ctx, order: number, partId: number, qty: number) {
   else c.t.purchase_order_lines.push({ id: nextId(c.t.purchase_order_lines), order_id: order, part_id: p.id, qty, unit_price: p.unit_price, received_qty: null });
   for (const x of c.t.restock_tasks) if (x.part_id === p.id && x.order_id == null && OPEN_TASK.includes(x.status)) x.order_id = order;
   return p;
+}
+
+const titleOf = (c: Ctx, parts: Row[], supplierId: number | null) => {
+  const supplier = c.t.suppliers.find((s) => s.id === supplierId);
+  return `${parts[0].description ?? parts[0].code}${parts.length > 1 ? ` and ${parts.length - 1} more` : ""}${supplier ? ` from ${supplier.name}` : ""}`;
+};
+
+/** Puts what a supplier still owes on an order of its own, already placed, so it stays on the list until it comes. */
+function orderTheRest(c: Ctx, from: Row, short: { line: Row; left: number }[], expected: string) {
+  const id = nextId(c.t.purchase_orders);
+  const ref = orderRef(id);
+  const rest: Row = {
+    ...from, id, title: titleOf(c, short.map((s) => partOf(c, s.line.part_id)), from.supplier_id), status: "ordered", notes: restNote(from.id), quoted_total: null, expected_on: expected,
+    created_by: c.me.id, created_at: now(), arrived_by: null, arrived_at: null, shelved_by: null, shelved_at: null,
+  };
+  c.t.purchase_orders.push(rest);
+  for (const { line, left } of short) {
+    c.t.purchase_order_lines.push({ ...line, id: nextId(c.t.purchase_order_lines), order_id: id, qty: left, received_qty: null });
+    const link = { status: "ordered", order_id: id, po_number: ref, ordered_by: from.ordered_by, ordered_at: from.ordered_at };
+    const waiting = openTask(c, line.part_id);
+    if (waiting) Object.assign(waiting, link);
+    else task(c.t, partOf(c, line.part_id), "ordered", Date.now(), link);
+  }
+  from.notes = [from.notes, `Rest on ${ref}`].filter(Boolean).join(" · ");
+  c.changed("purchase_orders", "INSERT", rest);
 }
 
 const countOf = ({ t }: Ctx, id: number) => {
@@ -129,7 +165,7 @@ export const ACTIONS: Record<string, Action> = {
   },
   flag_restock: (c, a) => {
     const p = partOf(c, a.p_part_id);
-    if (c.t.restock_tasks.some((x) => x.part_id === p.id && [...OPEN_TASK, "ordered"].includes(x.status))) fail("There is already an open restock task for this part");
+    if (openTask(c, p.id)) fail("There is already an open restock task for this part");
     const row = task(c.t, p, "alerted", Date.now(), { notes: a.p_note ?? null });
     c.changed("restock_tasks", "INSERT", row);
     return row;
@@ -143,8 +179,7 @@ export const ACTIONS: Record<string, Action> = {
     c.t.purchase_orders.push(order);
     try {
       const parts = (a.p_lines as Row[]).map((l) => putLine(c, id, Number(l.part_id), Number(l.qty)));
-      const supplier = c.t.suppliers.find((s) => s.id === order.supplier_id);
-      order.title = text(a.p_title) ?? `${parts[0].description ?? parts[0].code}${parts.length > 1 ? ` and ${parts.length - 1} more` : ""}${supplier ? ` from ${supplier.name}` : ""}`;
+      order.title = text(a.p_title) ?? titleOf(c, parts, order.supplier_id);
     } catch (e) {
       // all or nothing, like the database
       c.t.purchase_orders = c.t.purchase_orders.filter((o) => o !== order);
@@ -193,9 +228,14 @@ export const ACTIONS: Record<string, Action> = {
       lines.forEach((l, i) => {
         l.received_qty = got[i];
         if (got[i] > 0) move(c, { part: l.part_id, type: "receive", qty: got[i], reason: "Restock arrived", note: ref });
-        for (const x of tasks) if (x.part_id === l.part_id) Object.assign(x, { status: "received", received_by: c.me.id, received_at: now(), received_qty: got[i], po_number: ref });
+        // a part that did not come at all is still needed; a delivery also settles a request made outside this order
+        const mine = c.t.restock_tasks.filter((x) => x.part_id === l.part_id && [...OPEN_TASK, "ordered"].includes(x.status) && (x.order_id == null || x.order_id === order.id));
+        for (const x of mine)
+          Object.assign(x, got[i] > 0 ? { status: "received", received_by: c.me.id, received_at: now(), received_qty: got[i], po_number: ref } : { status: "alerted", order_id: null, ordered_by: null, ordered_at: null, po_number: null });
       });
       Object.assign(order, stamp);
+      const short = lines.map((line, i) => ({ line, left: line.qty - got[i] })).filter((s) => s.left > 0);
+      if (short.length && a.p_rest_on) orderTheRest(c, order, short, a.p_rest_on);
     } else if (step === "arrived>shelved") Object.assign(order, stamp);
     else if (step === "quotation>cancelled" || step === "ordered>cancelled") {
       Object.assign(order, stamp);

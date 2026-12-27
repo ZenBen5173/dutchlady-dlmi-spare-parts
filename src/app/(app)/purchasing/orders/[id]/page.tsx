@@ -246,7 +246,10 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         defaultDate={isoInDays(supplier?.lead_time_days ?? 14)}
         onConfirm={(v) => advance("ordered", { p_supplier_ref: v.ref || null, p_expected_on: v.date || null, p_quoted_total: v.total }, "Order placed")}
       />
-      <ReceiveModal open={modal === "receive"} onClose={() => setModal(null)} busy={busy} lines={lines} onConfirm={(r) => advance("arrived", { p_received: r }, "Delivery received and added to stock")} />
+      <ReceiveModal
+        open={modal === "receive"} onClose={() => setModal(null)} busy={busy} lines={lines} defaultDate={isoInDays(supplier?.lead_time_days ?? 14)}
+        onConfirm={(r, restOn) => advance("arrived", { p_received: r, ...(restOn && { p_rest_on: restOn }) }, restOn ? "Added to stock. The rest is still on order." : "Delivery received and added to stock")}
+      />
       <EditModal
         open={modal === "edit"}
         onClose={() => setModal(null)}
@@ -500,18 +503,27 @@ function ReceiveModal({
   onClose,
   busy,
   lines,
+  defaultDate,
   onConfirm,
 }: {
   open: boolean;
   onClose: () => void;
   busy: boolean;
   lines: Line[];
-  onConfirm: (r: { line_id: number; qty: number }[]) => void;
+  defaultDate: string;
+  /** `restOn` is the new date for what is missing, or null when nothing more will come. */
+  onConfirm: (r: { line_id: number; qty: number }[], restOn: string | null) => void;
 }) {
   const [qty, setQty] = useState<Record<number, number>>({});
+  const [coming, setComing] = useState(true);
+  const [date, setDate] = useState(defaultDate);
   useEffect(() => {
-    if (open) setQty(Object.fromEntries(lines.map((l) => [l.id, l.qty])));
-  }, [open, lines]);
+    if (!open) return;
+    setQty(Object.fromEntries(lines.map((l) => [l.id, l.qty])));
+    setComing(true);
+    setDate(defaultDate);
+  }, [open, lines, defaultDate]);
+  const missing = lines.reduce((s, l) => s + Math.max(0, l.qty - (qty[l.id] ?? 0)), 0);
   const total = Object.values(qty).reduce((s, n) => s + (n > 0 ? n : 0), 0);
   return (
     <Modal open={open} onClose={onClose} title={`Goods received note ${grnRef(lines[0]?.order_id ?? 0)}`} wide>
@@ -536,7 +548,38 @@ function ReceiveModal({
           </li>
         ))}
       </ul>
-      <button className="btn-primary mt-4 w-full" disabled={busy || total <= 0} onClick={() => onConfirm(lines.map((l) => ({ line_id: l.id, qty: qty[l.id] ?? 0 })))}>
+      {missing > 0 && total > 0 && (
+        <fieldset className="mt-4">
+          <legend className="mb-2 text-sm font-medium">{missing === 1 ? "1 piece is missing. Will it still come?" : `${missing} pieces are missing. Will they still come?`}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[
+              { on: true, label: "Yes, keep it on order" },
+              { on: false, label: "No, close the order" },
+            ].map((c) => (
+              <button
+                key={c.label}
+                type="button"
+                aria-pressed={coming === c.on}
+                onClick={() => setComing(c.on)}
+                className={cn("rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors", coming === c.on ? "border-primary bg-primary/5" : "border-border hover:bg-muted")}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          {coming && (
+            <label className="mt-3 block text-sm">
+              <span className="mb-1 block font-medium">New delivery date</span>
+              <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+          )}
+        </fieldset>
+      )}
+      <button
+        className="btn-primary mt-4 w-full"
+        disabled={busy || total <= 0 || (missing > 0 && coming && !date)}
+        onClick={() => onConfirm(lines.map((l) => ({ line_id: l.id, qty: qty[l.id] ?? 0 })), missing > 0 && coming ? date : null)}
+      >
         Add to stock
       </button>
     </Modal>

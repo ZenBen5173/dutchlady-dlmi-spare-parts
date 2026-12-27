@@ -83,6 +83,10 @@ export function daysUntil(date: string) {
   return Math.round((target - today) / 86_400_000);
 }
 
+/** The note on an order that only brings what an earlier delivery left out. */
+export const restNote = (from: number) => `Rest of ${orderRef(from)}`;
+export const isRest = (notes: string | null | undefined) => /^Rest of PO-/.test(notes ?? "");
+
 /** "Due in 3 days", "Due today", "2 days late" for an order still on its way. */
 export function dueText(date: string) {
   const n = daysUntil(date);

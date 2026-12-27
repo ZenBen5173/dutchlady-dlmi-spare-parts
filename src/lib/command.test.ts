@@ -37,6 +37,8 @@ describe("parseCommand", () => {
     expect(go("take a stock count")).toBe("/count");
     expect(go("take stock")).toBe("/take");
     expect(go("open the store room")).toBe("/store");
+    expect(go("supplier scorecard")).toBe("/admin/suppliers?tab=scorecard");
+    expect(go("What did we use this week?")).toBe("/history");
     expect(go("print labels")).toBe("/labels");
   });
   it("filters the parts list", () => {

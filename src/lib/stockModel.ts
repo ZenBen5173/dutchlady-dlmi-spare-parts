@@ -427,6 +427,9 @@ export function evaluate(
     const start = ts[0] + (opts.warmupDays ?? 28) * DAY;
     const end = ts[ts.length - 1] - H * DAY;
     const m = emptyModel();
+    const last = ts[ts.length - 1];
+    // a stock-out is asked for over each part's own lead time, which can be longer than the usage window
+    const longest = Math.max(H, ...[...new Set([...(opts.partIds ?? []), ...sorted.map((r) => r.part_id)])].map(lead));
     const outsBy = new Map<number, { t: number; q: number }[]>();
     let i = 0;
     for (let c = start; c <= end; c += step) {
@@ -442,12 +445,12 @@ export function evaluate(
         i++;
       }
       checkpoints++;
-      // what really happened in (c, c+H]: units used, and the first time the balance hit zero
+      // what really happened in (c, c+H]: units used. And the first time the balance hit zero, within the longest lead time
       const actual = new Map<number, number>();
       const hitZero = new Map<number, number>();
-      for (let j = i; j < sorted.length && ts[j] <= c + H * DAY; j++) {
+      for (let j = i; j < sorted.length && ts[j] <= c + longest * DAY; j++) {
         const r = sorted[j];
-        if (r.type === "take") actual.set(r.part_id, (actual.get(r.part_id) ?? 0) + Math.abs(r.qty));
+        if (r.type === "take" && ts[j] <= c + H * DAY) actual.set(r.part_id, (actual.get(r.part_id) ?? 0) + Math.abs(r.qty));
         if (r.balance_after != null && r.balance_after <= 0 && !hitZero.has(r.part_id)) hitZero.set(r.part_id, ts[j]);
       }
       const ids = new Set<number>([...(opts.partIds ?? []), ...Object.keys(m.parts).map(Number)]);
@@ -470,8 +473,9 @@ export function evaluate(
         useR.push({ score: ruleUnits, pred: ruleUnits >= 0.5, y: act > 0 });
 
         // stock-out within lead time, only where the shelf balance is known and above zero
-        if (st && st.balance != null && st.balance > 0) {
-          const L = lead(pid);
+        // and the lead time has fully passed, because until then nobody knows the answer
+        const L = lead(pid);
+        if (st && st.balance != null && st.balance > 0 && c + L * DAY <= last) {
           const z = hitZero.get(pid);
           const truth = z != null && z <= c + L * DAY;
           const p = probAtLeast(post.alpha, post.beta, L, Math.ceil(st.balance / post.size));

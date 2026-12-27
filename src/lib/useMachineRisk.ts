@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect } from "react";
 import { all } from "@/components/reports/useSpend";
-import { costsFrom, stopRisk, WORTH_SHOWING, type CostRow, type Costs, type StopRisk } from "@/lib/downtime";
+import { costsFrom, stopRisk, worthShowing, type CostRow, type Costs, type StopRisk } from "@/lib/downtime";
 import { useLastSeen } from "@/lib/lastSeen";
 import { machineWarnings, type MachineCheck, type MachineWarning, type WatchMove } from "@/lib/machineWatch";
 import { daysUntil } from "@/lib/orders";
@@ -75,7 +75,7 @@ async function load(): Promise<MachineRisk> {
     const order = orders.get(c.part_id);
     const due = order?.expected_on ? daysUntil(order.expected_on) : null;
     const risk = stopRisk(posterior(model, c.part_id, now, parts), part.qty_on_hand, due === null ? c.effective_lead_days : arrivesIn(due), part.machine_id, costs);
-    if (risk.wait.chance < WORTH_SHOWING) return [];
+    if (!worthShowing(risk)) return [];
     return [{ part, risk, orderQty: Math.max(1, c.suggested_order_qty), order: order ? { id: order.id, late: due !== null && due < 0 } : null }];
   });
   return {
