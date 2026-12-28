@@ -6,6 +6,7 @@ import { FilterPane, type Chip, type Facet, type Hit, type Rule } from "@/compon
 import { clearFilter } from "@/components/gustflow-table/draftStore";
 import { signImageUrls } from "@/lib/images";
 import { useLastSeen } from "@/lib/lastSeen";
+import { hasWords, wordsOf } from "@/lib/partText";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part, StockStatus } from "@/lib/types";
 import { STATUS_STYLE } from "@/lib/utils";
@@ -14,12 +15,8 @@ import { STATUS_STYLE } from "@/lib/utils";
 const MAX = 5000;
 const CHUNK = 1000;
 
-const wordsOf = (text: string) => text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-/** The same match as the database's search_text column, for instant suggestions. */
-const hasWords = (p: Part, words: string[]) => {
-  const text = `${p.code} ${p.alt_codes} ${p.description ?? ""} ${p.bin ?? ""}`.toLowerCase();
-  return words.every((w) => text.includes(w));
-};
+/** The same text as the database's search_text column, for instant suggestions. */
+const matches = (p: Part, words: string[]) => hasWords(`${p.code} ${p.alt_codes} ${p.description ?? ""} ${p.bin ?? ""}`, words);
 
 /**
  * The active parts, searched and filtered by words, machine, station, stock and bin, kept live as stock changes.
@@ -86,7 +83,7 @@ export function usePartSearch(id: string) {
     return () => clearTimeout(t);
   }, [q]);
 
-  // what the filters let through: the same match as the database's search_text column
+  // what the filters let through: the same text as the database's search_text column
   const parts = useMemo(() => {
     const words = wordsOf(listQ);
     const b = bin.trim().toLowerCase();
@@ -97,7 +94,7 @@ export function usePartSearch(id: string) {
         (stationId === "" || p.station_id === stationId) &&
         (!status || p.stock_status === status) &&
         (!b || !!p.bin?.toLowerCase().startsWith(b)) &&
-        hasWords(p, words),
+        matches(p, words),
     );
   }, [all, listQ, machineId, stationId, status, bin]);
 
@@ -194,7 +191,7 @@ export function usePartSearch(id: string) {
       if (stationId !== "" && p.station_id !== stationId) continue;
       if (status && p.stock_status !== status) continue;
       if (bin && !p.bin?.toLowerCase().startsWith(bin.toLowerCase())) continue;
-      if (!hasWords(p, words)) continue;
+      if (!matches(p, words)) continue;
       out.push({
         id: String(p.id),
         code: p.code,

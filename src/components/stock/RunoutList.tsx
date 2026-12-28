@@ -1,46 +1,32 @@
 "use client";
-import { useEffect } from "react";
+import { useMemo } from "react";
+import { AiMark, RiskBadge } from "@/components/model/AiPrediction";
 import { PartRow } from "@/components/PartRow";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useLastSeen } from "@/lib/lastSeen";
-import { supabaseBrowser } from "@/lib/supabase/client";
-import type { PartRisk } from "@/lib/types";
-import { cn, fmtDate } from "@/lib/utils";
+import type { useStoreRisk } from "@/lib/useStoreRisk";
+import { fmtDate } from "@/lib/utils";
 
-type Runout = PartRisk & { image_path: string | null; unit: string };
+const soon = (days: number | null) => {
+  if (days === null) return "—";
+  const d = Math.round(days);
+  return d <= 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days`;
+};
 
-/** The ten parts that will run out first. Ones already at zero are in the donuts, not here. Null if it fails. */
-async function loadRunout(): Promise<Runout[] | null> {
-  const sb = supabaseBrowser();
-  const { data, error } = await sb
-    .from("part_risk")
-    .select("*")
-    .in("risk_level", ["high", "medium"])
-    .not("days_of_cover", "is", null)
-    .order("days_of_cover")
-    .limit(10);
-  if (error) return null;
-  const next = (data ?? []) as PartRisk[];
-  if (!next.length) return [];
-  const { data: parts } = await sb
-    .from("parts")
-    .select("id, image_path, unit")
-    .in("id", next.map((p) => p.part_id));
-  const byId = new Map((parts ?? []).map((p) => [p.id as number, p as { image_path: string | null; unit: string }]));
-  return next.map((p) => ({ ...p, image_path: byId.get(p.part_id)?.image_path ?? null, unit: byId.get(p.part_id)?.unit ?? "" }));
-}
-const soon = (days: number | null) => (days === null ? "—" : days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`);
-
-/** The parts that run out first, on the home page and in Reports. */
-export function RunoutList() {
-  // undefined while loading
-  const [runout, setRunout] = useLastSeen<Runout[] | null | undefined>("runout", undefined);
-  useEffect(() => {
-    loadRunout().then(setRunout, () => setRunout(null));
-  }, [setRunout]);
+/** The ten parts most at risk: High before Medium, then the first to run out. Ones already at zero are in the donuts, not here. */
+export function RunoutList({ store }: { store: ReturnType<typeof useStoreRisk> }) {
+  const runout = useMemo(
+    () =>
+      store
+        ?.filter((x) => x.pred.risk === "high" || x.pred.risk === "medium")
+        .sort((a, b) => Number(b.pred.risk === "high") - Number(a.pred.risk === "high") || (a.pred.daysLeft ?? Infinity) - (b.pred.daysLeft ?? Infinity))
+        .slice(0, 10) ?? (store as null | undefined),
+    [store],
+  );
   return (
     <section id="run-out" className="card scroll-mt-20 p-4">
-      <h2 className="mb-2 section-title">Likely to run out next</h2>
+      <h2 className="mb-2 flex items-center gap-1.5 section-title">
+        Likely to run out next <AiMark />
+      </h2>
       {runout === undefined ? (
         <Skeleton className="h-64" />
       ) : runout === null ? (
@@ -57,17 +43,21 @@ export function RunoutList() {
               </tr>
             </thead>
             <tbody>
-              {runout.map((p, i) => (
-                <PartRow key={p.part_id} id={p.part_id} name={p.description ?? p.code} image={p.image_path} index={i}>
+              {runout.map(({ part: p, pred }, i) => (
+                <PartRow key={p.id} id={p.id} name={p.description ?? p.code} image={p.image_path} index={i}>
                   <td className="px-4 py-2 whitespace-nowrap tabular-nums">
                     {p.qty_on_hand} {p.unit}
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
-                    <div className="font-medium">{soon(p.days_of_cover)}</div>
-                    <div className="text-xs text-muted-foreground">{fmtDate(p.runout_date)}</div>
+                    <div className="font-medium">{soon(pred.daysLeft)}</div>
+                    <div className="text-xs text-muted-foreground">{pred.stockOutDate ? fmtDate(pred.stockOutDate) : ""}</div>
+                    {/* a phone has no room for a fourth column beside the name */}
+                    <div className="mt-1 sm:hidden">
+                      <RiskBadge pred={pred} />
+                    </div>
                   </td>
                   <td className="hidden px-4 py-2 sm:table-cell">
-                    <span className={cn("chip capitalize", p.risk_level === "high" ? "bg-red-100 text-red-800 ring-red-200" : "bg-amber-100 text-amber-800 ring-amber-200")}>{p.risk_level}</span>
+                    <RiskBadge pred={pred} />
                   </td>
                 </PartRow>
               ))}

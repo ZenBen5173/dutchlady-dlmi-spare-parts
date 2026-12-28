@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, CalendarPlus, List, ShoppingCart, Trash2, Truck } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { PhoneCard, type Fact } from "@/components/PhoneCard";
 import { StatusChip } from "@/components/ui";
 import { NewOrderModal, type DraftLine } from "@/components/orders/NewOrderModal";
 import { docRef, OPEN_ORDER, type PurchaseOrder } from "@/lib/orders";
@@ -140,10 +141,80 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
           orderqty: r.suggested_order_qty,
           estcost: r.unit_price == null ? null : r.unit_price * r.suggested_order_qty,
           supplier: r.supplier_name ?? "",
-          used: r.daily_rate > 0 || r.is_critical,
+          used: r.daily_rate > 0 || r.is_critical || r.qty_on_hand <= 0,
         })),
     [rows],
   );
+
+  /** What can be done about a part now: see its order, or start one. `short` is for the phone cards. */
+  const action = (r: Suggestion, short = false) => {
+    const order = onOrder.get(r.part_id);
+    if (order)
+      return (
+        <Link
+          href={`/purchasing/orders/${order.id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+        >
+          On {docRef(order)} <ArrowRight className="size-3.5" />
+        </Link>
+      );
+    if (openTasks.has(r.part_id) && !can("storekeeper", "buyer", "admin"))
+      return (
+        <Link
+          href={`/purchasing/orders?part=${r.part_id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+        >
+          Waiting to order <ArrowRight className="size-3.5" />
+        </Link>
+      );
+    if (!can("storekeeper", "buyer", "admin")) return null;
+    return (
+      <button
+        className={cn("whitespace-nowrap", short ? "btn-primary min-h-11" : "btn-secondary")}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDraft([{ part: { id: r.part_id, code: r.code, description: r.description, unit: r.unit, supplier_id: r.supplier_id }, qty: Math.max(1, r.suggested_order_qty) }]);
+        }}
+      >
+        <ShoppingCart className="size-4" /> {short ? "Order" : "Request quotation"}
+      </button>
+    );
+  };
+
+  const phoneCard = (row: Record<string, unknown>) => {
+    const r = (row as ReorderRow).s;
+    const by = daysFromToday(r.order_by_date);
+    const due = by != null && by <= 0;
+    const lasts = r.days_of_cover == null ? null : Math.round(r.days_of_cover);
+    return (
+      <PhoneCard
+        facts={[
+          ["Order by", r.order_by_date ? <span className={cn(due && "font-medium text-red-700")}>{due ? "Today" : `${fmtDate(r.order_by_date)}, in ${by} days`}</span> : "—"],
+          ["Runs out", r.qty_on_hand <= 0 ? "Already out" : r.runout_date ? `${fmtDate(r.runout_date)}, in ${lasts} ${lasts === 1 ? "day" : "days"}` : "—"],
+        ]}
+        more={[
+          ["Supplier", r.supplier_name ?? "—"],
+          ["Lead time", `${r.lead_time_days} days${r.holiday_days > 0 ? `, +${r.holiday_days} for holidays` : ""}`],
+          ["Reorder at", r.effective_reorder_point],
+          ...(r.shelf_life_months ? [["Shelf life", `${r.shelf_life_months} months`] as Fact] : []),
+        ]}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <PartCell id={r.part_id} code={r.code} description={r.description} image={r.image_path} />
+          <StatusChip status={r.stock_status} qty={r.qty_on_hand} />
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p>
+            <span className="block figure-sm">Order {r.suggested_order_qty}</span>
+            <span className="text-sm text-muted-foreground">{r.unit_price == null ? "No price yet" : money(r.unit_price * r.suggested_order_qty, r.price_estimated)}</span>
+          </p>
+          {action(r, true)}
+        </div>
+      </PhoneCard>
+    );
+  };
 
   const columns: ColumnDef[] = useMemo(
     () => [
@@ -294,12 +365,12 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
       { key: "supplier", label: "Supplier", type: "text", sortable: true, filterable: true, width: 160, icon: "factory", renderCell: (v) => (v ? String(v) : "—") },
       {
         key: "used",
-        label: "Used / critical",
+        label: "Used, critical or out",
         type: "checkbox",
         align: "center",
         width: 120,
         filterable: true,
-        help: "Parts that have been used recently, or are marked critical. On by default so one-off or never-used parts stay out of the way.",
+        help: "Parts that have been used, are marked critical, or have none left. On by default so never-used parts that are still in stock stay out of the way.",
       },
       {
         key: "action",
@@ -309,40 +380,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
         filterable: false,
         width: 190,
         renderCell: (_v, row) => {
-          const r = (row as ReorderRow).s;
-          const order = onOrder.get(r.part_id);
-          if (order)
-            return (
-              <Link
-                href={`/purchasing/orders/${order.id}`}
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
-              >
-                On {docRef(order)} <ArrowRight className="size-3.5" />
-              </Link>
-            );
-          if (openTasks.has(r.part_id) && !can("storekeeper", "buyer", "admin"))
-            return (
-              <Link
-                href={`/purchasing/orders?part=${r.part_id}`}
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
-              >
-                Waiting to order <ArrowRight className="size-3.5" />
-              </Link>
-            );
-          if (!can("storekeeper", "buyer", "admin")) return null;
-          return (
-            <button
-              className="btn-secondary whitespace-nowrap"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDraft([{ part: { id: r.part_id, code: r.code, description: r.description, unit: r.unit, supplier_id: r.supplier_id }, qty: Math.max(1, r.suggested_order_qty) }]);
-              }}
-            >
-              <ShoppingCart className="size-4" /> Request quotation
-            </button>
-          );
+          return action((row as ReorderRow).s);
         },
       },
     ],
@@ -377,6 +415,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
           columns={columns}
           data={data}
           viewId="dlmi-reorder"
+          phoneCard={phoneCard}
           titleKey="description"
           onRowClick={(row) => router.push(`/parts/${(row as ReorderRow).id}`)}
           loading={!rows}
@@ -627,7 +666,6 @@ export function CombinedTab() {
           Prices and shipping are <b>estimates</b> from the last known cost — anything marked <span className="text-slate-400">est.</span> hasn&apos;t been
           confirmed with the supplier. SST is shown at {Math.round(SST_RATE * 100)}%. Treat totals as a guide, not a quote.
         </p>
-        <p className="mt-2">&ldquo;Saves ~&rdquo; is the shipping you avoid by combining instead of ordering each part on its own.</p>
       </TabHeader>
 
       {groups.length === 0 ? (
@@ -677,7 +715,6 @@ function InvoiceCard({ g, onRequest }: { g: OrderGroup; onRequest?: () => void }
   const subtotal = g.items.reduce((s, r) => s + amount(r), 0);
   const sst = subtotal * SST_RATE;
   const total = subtotal + g.shipping + sst;
-  const saving = g.shipping * Math.max(0, g.items.length - 1);
   const dueSoon = g.items.filter((r) => !r.needs_order).length;
 
   const shown = showAll ? g.items : g.items.slice(0, LIMIT);
@@ -696,9 +733,6 @@ function InvoiceCard({ g, onRequest }: { g: OrderGroup; onRequest?: () => void }
         </div>
         <div className="ml-auto flex items-center gap-2">
           {dueSoon > 0 && <Pill tone="amber">{dueSoon} due soon</Pill>}
-          {!noSupplier && saving > 0 && (
-            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Saves ~{money(saving)}</span>
-          )}
           {onRequest && (
             <button className="btn-primary" onClick={onRequest}>
               <ShoppingCart className="size-4" /> Request quotation

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
 import { Check, Loader2, Pencil, QrCode, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { PhoneCard, type Fact } from "@/components/PhoneCard";
 import { PartPicker } from "@/components/orders/NewOrderModal";
 import { Modal, StatusChip, Toast } from "@/components/ui";
 import { DataTable } from "@/components/gustflow-table/DataTable";
@@ -16,6 +17,7 @@ import {
   ORDER_SELECT,
   ORDER_STEPS,
   ORDER_STYLE,
+  arrivedText,
   daysUntil,
   dueText,
   fmtDay,
@@ -34,6 +36,7 @@ import {
 import { cn, errMsg, fmtDate } from "@/lib/utils";
 
 type Line = OrderWithLines["purchase_order_lines"][number];
+type OnQty = (partId: number, qty: number, ok: string) => Promise<boolean>;
 
 export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
@@ -214,6 +217,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               line: l,
             }))}
             viewId="dlmi-order-items"
+            phoneCard={(row) => <ItemCard line={row.line as Line} editing={editingLines} showArrived={showArrived} onQty={setLine} />}
             titleKey="part"
             onRowClick={(row) => router.push(`/parts/${(row.line as Line).part_id}`)}
             canChangeType={false}
@@ -290,7 +294,6 @@ function Timeline({
 }) {
   const done = stepsDone(o);
   const by = (u: string | null) => (who(u) ? ` · ${who(u)}` : "");
-  const arrivedDiff = o.expected_on && o.arrived_at ? daysUntil(o.expected_on) - daysUntil(o.arrived_at.slice(0, 10)) : null;
 
   const detail: React.ReactNode[] = [
     <>
@@ -312,9 +315,7 @@ function Timeline({
     ) : o.arrived_at ? (
       <>
         {fmtDay(o.expected_on)}
-        {arrivedDiff !== null && (
-          <div>{arrivedDiff === 0 ? "Arrived on time" : arrivedDiff > 0 ? `Arrived ${arrivedDiff} day${arrivedDiff === 1 ? "" : "s"} late` : `Arrived ${-arrivedDiff} day${arrivedDiff === -1 ? "" : "s"} early`}</div>
-        )}
+        <div>{arrivedText(o.expected_on, o.arrived_at)}</div>
       </>
     ) : (
       <>
@@ -423,21 +424,57 @@ function itemColumns(editing: boolean, showArrived: boolean, onQty: (partId: num
       width: 60,
       renderCell: (_v, row) => {
         const l = line(row);
-        return (
-          <button
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600"
-            onClick={(e) => {
-              e.stopPropagation();
-              onQty(l.part_id, 0, `Removed ${l.parts.code}`);
-            }}
-            aria-label={`Remove ${l.parts.code}`}
-          >
-            <Trash2 className="size-4" />
-          </button>
-        );
+        return <RemoveLine line={l} onQty={onQty} />;
       },
     });
   return cols;
+}
+
+/** An ordered part on a phone: how many to count, and which bin to put them in. */
+function ItemCard({ line: l, editing, showArrived, onQty }: { line: Line; editing: boolean; showArrived: boolean; onQty: OnQty }) {
+  const arrived = showArrived && l.received_qty != null ? l.received_qty : null;
+  const short = arrived != null && arrived < l.qty;
+  const n = arrived ?? l.qty;
+  return (
+    <PhoneCard
+      facts={[
+        ["In stock", <StatusChip key="s" status={l.parts.stock_status} qty={l.parts.qty_on_hand} />],
+        ["Price each", fmtRM(l.unit_price)],
+        ...(arrived != null ? [["Ordered", `${l.qty} ${l.parts.unit}`] as Fact] : []),
+        ["Total", l.unit_price == null ? "—" : fmtRM(Number(l.unit_price) * n)],
+      ]}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <PartCell id={l.part_id} code={l.parts.code} description={l.parts.description} image={l.parts.image_path} />
+        {editing && <RemoveLine line={l} onQty={onQty} />}
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div>
+          {editing ? <QtyInput line={l} onQty={onQty} /> : <p className={cn("figure-sm", short && "text-amber-700")}>{n} {l.parts.unit}</p>}
+          <p className="text-sm text-muted-foreground">{arrived == null ? "ordered" : "arrived"}</p>
+        </div>
+        <div className="text-right">
+          <p className="figure-sm">{l.parts.bin || "—"}</p>
+          <p className="text-sm text-muted-foreground">{!l.parts.bin ? "no bin yet" : arrived == null ? "bin" : "put in this bin"}</p>
+        </div>
+      </div>
+    </PhoneCard>
+  );
+}
+
+function RemoveLine({ line: l, onQty }: { line: Line; onQty: OnQty }) {
+  return (
+    <button
+      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 max-sm:grid max-sm:size-11 max-sm:shrink-0 max-sm:place-items-center"
+      onClick={(e) => {
+        e.stopPropagation();
+        onQty(l.part_id, 0, `Removed ${l.parts.code}`);
+      }}
+      aria-label={`Remove ${l.parts.code}`}
+    >
+      <Trash2 className="size-4" />
+    </button>
+  );
 }
 
 function QtyInput({ line: l, onQty }: { line: Line; onQty: (partId: number, qty: number, ok: string) => Promise<boolean> }) {

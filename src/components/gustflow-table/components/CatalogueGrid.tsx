@@ -6,7 +6,7 @@ import { Check, ImageOff, LayoutGrid, Table2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SPRING, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import type { CatalogueChip, CatalogueDef, ColumnDef } from "../types";
+import type { CatalogueAction, CatalogueChip, CatalogueDef, ColumnDef } from "../types";
 import { CellRenderer } from "./CellRenderer";
 import { ShowMore } from "./Views";
 
@@ -144,7 +144,7 @@ function Picture({ src, alt }: { src?: string; alt: string }) {
 }
 
 /** The hover action: hidden under the card's foot until the pointer arrives, then a tick when pressed. */
-function ActionButton({ action, row }: { action: NonNullable<CatalogueDef["action"]>; row: Row }) {
+function ActionButton({ action, row }: { action: CatalogueAction; row: Row }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -203,6 +203,7 @@ function Card({
   const title = String((titleCol ? row[titleCol.key] : "") ?? "");
   const chips = def.chips?.(row) ?? [];
   const ribbon = def.ribbon?.(row);
+  const action = typeof def.action === "function" ? def.action(row) : def.action;
   // The glow follows the pointer through CSS variables, so a move costs no React render.
   const track = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -293,7 +294,7 @@ function Card({
         ) : null}
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
           <Chips chips={chips} />
-          {def.action ? <ActionButton action={def.action} row={row} /> : null}
+          {action ? <ActionButton key={action.label} action={action} row={row} /> : null}
         </div>
       </div>
     </motion.article>

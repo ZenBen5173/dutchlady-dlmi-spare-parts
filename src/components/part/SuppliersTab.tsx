@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { PhoneCard } from "@/components/PhoneCard";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { ColumnDef } from "@/components/gustflow-table/types";
 import { Loading, TabHeader } from "@/components/planning/common";
@@ -11,6 +12,7 @@ import { cheapest, KIND_LABEL, landed, latestBySupplier, type PriceEntry } from 
 import { sameSpec } from "@/lib/sameSpec";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part } from "@/lib/types";
+import { usePhone } from "@/lib/usePhone";
 import { AddPriceModal, type PriceDraft } from "./AddPriceModal";
 import { EstimateChip } from "./PartHeader";
 
@@ -22,6 +24,9 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
   const [twins, setTwins] = useState<Part[] | null>(null);
   const [draft, setDraft] = useState<PriceDraft | null>(null);
   const editable = can("buyer", "admin") && !missing;
+  const phone = usePhone();
+  // which supplier is cheapest depends on how many are bought, so use the number Planning says to order
+  const [planned, setPlanned] = useState<number | null | undefined>(undefined);
 
   const { id, standard } = part;
   useEffect(() => {
@@ -39,9 +44,22 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
     };
   }, [id, standard]);
 
-  if (!entries || !twins) return <Loading />;
+  useEffect(() => {
+    let alive = true;
+    supabaseBrowser()
+      .from("reorder_suggestions")
+      .select("suggested_order_qty")
+      .eq("part_id", id)
+      .maybeSingle()
+      .then(({ data }) => alive && setPlanned(data?.suggested_order_qty ?? null));
+    return () => {
+      alive = false;
+    };
+  }, [id, part.qty_on_hand]);
 
-  const qty = Math.max(1, part.restock_qty);
+  if (!entries || !twins || planned === undefined) return <Loading />;
+
+  const qty = Math.max(1, planned ?? part.restock_qty);
   const newest = latestBySupplier(entries);
   const byId = new Map(suppliers.map((s) => [s.id, s]));
   const ids = [...new Set([...(part.supplier_id != null ? [part.supplier_id] : []), ...newest.keys()])];
@@ -93,6 +111,8 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
   const real = rows.filter((r) => !r.estimated);
   const best = cheapest(real as unknown as { unit: number | null; total: number | null }[]);
   if (best >= 0) real[best].cheapest = true;
+  // on a phone only the first card is seen at once, so the cheapest goes first
+  const shown = phone ? [...rows].sort((a, b) => Number(b.cheapest) - Number(a.cheapest)) : rows;
 
   return (
     <>
@@ -110,8 +130,9 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
       )}
       <DataTable
         columns={columns(qty, part.unit)}
-        data={rows}
+        data={shown}
         viewId="dlmi-part-suppliers"
+        phoneCard={(row) => <SupplierCard row={row as Row} qty={qty} unit={part.unit} />}
         canChangeType={false}
         noTotals
         exportable={`${part.code}-suppliers`}
@@ -140,6 +161,42 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
         }}
       />
     </>
+  );
+}
+
+/** A supplier on a phone: what the whole order costs, delivery included, before anything else. */
+function SupplierCard({ row: r, qty, unit }: { row: Row; qty: number; unit: string }) {
+  const [each, shipping, lead] = [r.unit, r.shipping, r.lead] as (number | null)[];
+  return (
+    <PhoneCard
+      best={r.cheapest}
+      facts={[
+        ["Price each", <span key="p">{fmtRM(each)} {each != null && r.estimated && <EstimateChip />}</span>],
+        ["Shipping", shipping == null ? "Not known" : fmtRM(shipping)],
+        ["Lead time", lead == null ? "—" : `${lead} days`],
+        ["Price from", String(r.seen || "—")],
+      ]}
+      more={[
+        ["Maker", String(r.maker || "—")],
+        ["Contact", String(r.contact || "—")],
+      ]}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 font-medium">{String(r.supplier)}</p>
+        {r.cheapest ? <span className="chip bg-emerald-100 text-emerald-800 ring-emerald-200">Cheapest</span> : r.main ? <span className="chip bg-brand-50 text-brand-700 ring-brand-200">Main</span> : null}
+      </div>
+      {r.twin && (
+        <Link href={`/parts/${r.twin.id}`} className="text-sm text-brand-600 hover:underline">
+          In store as {r.twin.code}
+        </Link>
+      )}
+      <p className="mt-2 figure-sm">{each == null ? "No price yet" : fmtRM(each * qty + (shipping ?? 0))}</p>
+      {each != null && (
+        <p className="text-sm text-muted-foreground">
+          for {qty} {unit}, {shipping == null ? "shipping not included" : "with shipping"}
+        </p>
+      )}
+    </PhoneCard>
   );
 }
 
@@ -183,7 +240,7 @@ const columns = (qty: number, unit: string): ColumnDef[] => [
     ),
   },
   { key: "shipping", label: "Shipping", type: "number", sortable: true, align: "center", width: 150, help: "For one delivery. A dash means it is not known.", renderCell: (v) => fmtRM(v as number | null) },
-  { key: "total", label: "With shipping", type: "number", sortable: true, align: "center", width: 180, help: `Price each plus its share of the shipping, for a usual order of ${qty} ${unit}.`, renderCell: (v) => fmtRM(v as number | null) },
+  { key: "total", label: "With shipping", type: "number", sortable: true, align: "center", width: 180, help: `Price each plus its share of the shipping, for the ${qty} ${unit} that Planning suggests.`, renderCell: (v) => fmtRM(v as number | null) },
   { key: "lead", label: "Lead time", type: "number", sortable: true, align: "center", width: 130, renderCell: (v) => (v == null ? "—" : `${v} days`) },
   { key: "seen", label: "Price from", type: "text", sortable: true, width: 170, renderCell: (v) => (v ? String(v) : "—") },
   { key: "contact", label: "Contact", type: "text", sortable: true, width: 220, renderCell: (v) => (v ? String(v) : "—") },

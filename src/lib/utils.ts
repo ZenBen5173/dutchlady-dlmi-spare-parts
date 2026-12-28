@@ -10,7 +10,7 @@ export const usernameToEmail = (u: string) => `${u.trim().toLowerCase()}@${USERN
 
 export const STATUS_STYLE: Record<StockStatus, { label: string; chip: string; dot: string; bar: string }> = {
   out: { label: "Out of stock", chip: "bg-red-100 text-red-800 ring-red-200", dot: "bg-red-500", bar: "bg-red-500" },
-  risk: { label: "High risk", chip: "bg-amber-100 text-amber-800 ring-amber-200", dot: "bg-amber-500", bar: "bg-amber-500" },
+  risk: { label: "At risk", chip: "bg-amber-100 text-amber-800 ring-amber-200", dot: "bg-amber-500", bar: "bg-amber-500" },
   unknown: { label: "Qty unknown", chip: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400", bar: "bg-slate-400" },
   ok: { label: "In stock", chip: "bg-emerald-100 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500", bar: "bg-emerald-500" },
 };

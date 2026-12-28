@@ -280,6 +280,29 @@ export function ShowMore({
   );
 }
 
+/** A table's rows on a phone, one under the other, each drawn by the page. */
+export function PhoneCards({
+  rows,
+  rowId,
+  card,
+}: {
+  rows: Row[];
+  rowId: (r: Row) => string;
+  card: (row: Row) => ReactNode;
+}) {
+  const [max, setMax] = useState(30);
+  return (
+    <>
+      <ul className="space-y-3">
+        {rows.slice(0, max).map((r, i) => (
+          <li key={rowId(r) || i}>{card(r)}</li>
+        ))}
+      </ul>
+      <ShowMore left={rows.length - max} step={30} onMore={() => setMax(max + 30)} />
+    </>
+  );
+}
+
 /* ---------- Gallery (the library's Data Catalogue card) ---------- */
 function Picture({ src, alt }: { src?: string; alt: string }) {
   const [bad, setBad] = useState(false);

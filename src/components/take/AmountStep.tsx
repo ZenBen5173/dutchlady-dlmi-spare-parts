@@ -17,7 +17,10 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
   const [note, setNote] = useState("");
   const [machineId, setMachineId] = useState(part.machine_id);
   const [stationId, setStationId] = useState(part.station_id);
-  const set = (n: number) => setQty(Math.max(0, Math.min(max, n)));
+  const set = (n: number) => {
+    setAsked(null);
+    setQty(Math.max(0, Math.min(max, n)));
+  };
   const split = useMemo(() => splitTake(boxes, box?.id ?? null, qty), [boxes, box, qty]);
 
   const speech = useSpeech({
@@ -34,6 +37,9 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
   });
 
   const round = "grid size-14 shrink-0 place-items-center rounded-xl border border-border bg-card shadow-xs transition-colors hover:bg-muted active:scale-95 disabled:opacity-40";
+  // a note such as "2 for the filler" next to an amount of 1: ask which one is right before anything is saved
+  const [asked, setAsked] = useState<number | null>(null);
+  const take = (n: number) => onTake({ qty: n, machineId, stationId, reason, note: note.trim() });
   const missing = qty < 1 ? "Set how many" : !reason ? "Pick a reason" : null;
 
   return (
@@ -41,7 +47,10 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
       className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!missing && !busy) onTake({ qty, machineId, stationId, reason, note: note.trim() });
+        if (missing || busy) return;
+        const wrote = readHeard(note, machines, stations).qty;
+        if (wrote !== null && wrote !== qty) setAsked(wrote);
+        else take(qty);
       }}
     >
       <div>
@@ -85,7 +94,10 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
             value={note}
             readOnly={speech.listening}
             maxLength={300}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              setAsked(null);
+              setNote(e.target.value);
+            }}
           />
           {speech.supported && (
             <button
@@ -153,10 +165,33 @@ export function AmountStep({ part, boxes, box, busy, onTake }: { part: TakePart;
         </label>
       </div>
 
-      <button className="btn-primary h-14 w-full text-base" disabled={!!missing || busy || speech.listening}>
-        {busy && <Loader2 className="size-5 animate-spin" />}
-        {missing ?? `Take ${qty} ${part.unit}`}
-      </button>
+      {asked === null ? (
+        <button className="btn-primary h-14 w-full text-base" disabled={!!missing || busy || speech.listening}>
+          {busy && <Loader2 className="size-5 animate-spin" />}
+          {missing ?? `Take ${qty} ${part.unit}`}
+        </button>
+      ) : (
+        <div role="alert" className="rounded-xl bg-amber-50 p-4 text-center ring-1 ring-amber-200">
+          <p className="font-semibold text-amber-900">
+            You wrote {asked} but picked {qty}. How many did you take?
+          </p>
+          {asked > max && (
+            <p className="mt-1 text-sm text-amber-900">
+              The system has only {max} {part.unit}. Tell the storekeeper if you took more.
+            </p>
+          )}
+          <div className="mt-3 flex gap-3">
+            {[asked, qty]
+              .filter((n) => n <= max)
+              .map((n) => (
+                <button key={n} type="button" className="btn-secondary h-14 flex-1 text-base" disabled={busy} onClick={() => take(n)}>
+                  {busy && <Loader2 className="size-5 animate-spin" />}
+                  {n} {part.unit}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
     </form>
   );
 }

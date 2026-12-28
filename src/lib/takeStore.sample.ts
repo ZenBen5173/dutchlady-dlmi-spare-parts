@@ -75,5 +75,9 @@ export function createSampleTakeStore(): SampleTakeStore {
       if (t.qty > have) throw new Error(`Only ${have} in stock for ${t.part.code}`);
       for (const s of splitTake(boxes.filter((b) => b.part_id === t.part.id), t.boxId, t.qty)) boxes.find((b) => b.id === s.box.id)!.qty_left -= s.qty;
     },
+    async undo(t) {
+      const mine = boxes.filter((b) => b.part_id === t.part.id);
+      (mine.find((b) => b.id === t.boxId) ?? mine[mine.length - 1]).qty_left += t.qty;
+    },
   };
 }

@@ -96,6 +96,14 @@ export function dueText(date: string) {
   return `${-n} day${n === -1 ? "" : "s"} late`;
 }
 
+/** "Arrived 2 days early" for a delivery that came, against the day it was expected. */
+export function arrivedText(expected: string, arrivedAt: string) {
+  const late = daysUntil(arrivedAt.slice(0, 10)) - daysUntil(expected);
+  if (late === 0) return "Arrived on time";
+  const n = Math.abs(late);
+  return `Arrived ${n} day${n === 1 ? "" : "s"} ${late > 0 ? "late" : "early"}`;
+}
+
 /** yyyy-mm-dd for a date `days` from today, for date inputs. */
 export function isoInDays(days: number) {
   const d = new Date();

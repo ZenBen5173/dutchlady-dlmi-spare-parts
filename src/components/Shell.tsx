@@ -280,7 +280,7 @@ export function Shell({ children, initialCollapsed = false }: { children: React.
               className="flex h-9 items-center gap-1.5 rounded-lg bg-primary/10 px-3 text-sm font-medium text-[var(--indigo-11)] transition-colors hover:bg-primary/20"
             >
               <Eye className="size-4" />
-              <span className="max-sm:sr-only">Viewing as</span> {ROLE_LABEL[profile.role]}
+              <span className="max-sm:sr-only">Viewing as {ROLE_LABEL[profile.role]}</span>
               <X className="size-4" />
             </button>
           )}

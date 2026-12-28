@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, QrCode, TriangleAlert, Warehouse } from "lucide-react";
+import { ArrowRight, Flag, Minus, Plus, QrCode, TriangleAlert, Warehouse } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MovementModal } from "@/components/MovementModal";
 import { PageHeader, StatusChip, Toast } from "@/components/ui";
@@ -14,8 +14,9 @@ import { usePartSearch } from "@/lib/usePartSearch";
 import { useScrollRestore } from "@/lib/useScrollRestore";
 import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import type { Part, PartRisk, StockStatus } from "@/lib/types";
-import { STATUS_STYLE } from "@/lib/utils";
+import { OPEN_TASK, requestRestock, RESTOCK_SENT } from "@/lib/tasks";
+import type { Part, PartRisk, StockStatus, TaskStatus } from "@/lib/types";
+import { errMsg, STATUS_STYLE } from "@/lib/utils";
 import { AiMark, RiskBadge, usePredictions } from "@/components/model/AiPrediction";
 import { RISK_LABEL, RISK_ORDER } from "@/lib/stockModel";
 
@@ -32,6 +33,16 @@ export default function PartsPage() {
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   // Put the list back where it was when returning from a part's page.
   useScrollRestore("parts", !loading && parts.length > 0);
+
+  // parts already on the Restock list, so a card never offers to ask for them twice
+  const [asked, setAsked] = useLastSeen<Map<number, TaskStatus>>("open-restock", new Map());
+  const loadAsked = useCallback(async () => {
+    const { data } = await supabaseBrowser().from("restock_tasks").select("part_id, status").in("status", OPEN_TASK).limit(1000);
+    if (data) setAsked(new Map(data.map((t) => [t.part_id as number, t.status as TaskStatus])));
+  }, [setAsked]);
+  useEffect(() => {
+    loadAsked();
+  }, [loadAsked]);
 
   // Usage/warranty come from part_risk. Load it in the background and fill the two columns when it arrives —
   // the table paints first from the parts query without waiting for this.
@@ -221,15 +232,28 @@ export default function PartsPage() {
           ...(p.is_critical ? [{ label: "Critical", tone: "warn" as const, title: "A breakdown part, keep it stocked" }] : []),
         ];
       },
-      ribbon: (row) => ((row as Row).part.stock_status === "risk" ? { text: (row as Row).part.qty_on_hand === 1 ? "Last one" : "Low stock", color: "#ab6400", icon: TriangleAlert } : undefined),
-      action: {
-        label: "Take",
-        doneLabel: "Opening",
-        icon: <Minus className="size-3.5" />,
-        onClick: (row) => setModal({ parts: [(row as Row).part], type: "take" }),
+      ribbon: (row) => ((row as Row).part.stock_status === "risk" ? { text: (row as Row).part.qty_on_hand === 1 ? "Last one" : "At risk", color: "#ab6400", icon: TriangleAlert } : undefined),
+      action: (row) => {
+        const p = (row as Row).part;
+        if (p.qty_unknown || p.qty_on_hand > 0)
+          return { label: "Take", doneLabel: "Opening", icon: <Minus className="size-3.5" />, onClick: () => setModal({ parts: [p], type: "take" }) };
+        // none left, so there is nothing to take
+        const task = asked.get(p.id);
+        if (task)
+          return { label: task === "ordered" ? "On order" : "In Restock", doneLabel: "Opening", icon: <ArrowRight className="size-3.5" />, onClick: () => router.push(`/purchasing/orders?part=${p.id}`) };
+        return {
+          label: "Request restock",
+          doneLabel: "Sending",
+          icon: <Flag className="size-3.5" />,
+          onClick: async () => {
+            const { error } = await requestRestock(p.id);
+            setToast({ msg: error ? errMsg(error) : RESTOCK_SENT, ok: !error });
+            loadAsked();
+          },
+        };
       },
     }),
-    [riskBy, machineName, stationName],
+    [riskBy, machineName, stationName, asked, loadAsked, router],
   );
 
   const pick = (ids: string[]) => ids.map((id) => partOf(id)).filter((p): p is Part => !!p);
@@ -303,7 +327,10 @@ export default function PartsPage() {
         onClose={() => setModal(null)}
         parts={modal?.parts ?? []}
         initialType={modal?.type}
-        onDone={(msg, ok) => setToast({ msg, ok })}
+        onDone={(msg, ok) => {
+          setToast({ msg, ok });
+          loadAsked();
+        }}
       />
       <Toast msg={toast?.msg ?? null} kind={toast?.ok === false ? "err" : "ok"} onDone={() => setToast(null)} />
     </div>

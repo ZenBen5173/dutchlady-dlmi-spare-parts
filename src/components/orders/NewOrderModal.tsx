@@ -20,11 +20,14 @@ export function NewOrderModal({
   onClose,
   supplierId = null,
   lines: initial = [],
+  note = "",
 }: {
   open: boolean;
   onClose: () => void;
   supplierId?: number | null;
   lines?: DraftLine[];
+  /** What the order note starts with. */
+  note?: string;
 }) {
   const { suppliers } = useApp();
   const router = useRouter();
@@ -40,7 +43,7 @@ export function NewOrderModal({
     setSupplier(supplierId ?? initial.find((l) => l.part.supplier_id)?.part.supplier_id ?? "");
     setLines(initial);
     setTitle("");
-    setNotes("");
+    setNotes(note);
     setErr(null);
     // only when the modal opens: the caller's arrays are new on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps

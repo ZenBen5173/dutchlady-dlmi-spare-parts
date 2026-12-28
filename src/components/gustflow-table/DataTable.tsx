@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePhone } from "@/lib/usePhone";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./shims";
 import {
@@ -45,7 +46,7 @@ import { CalendarView } from "./components/CalendarView";
 import { ChartView } from "./components/ChartView";
 import { useToday } from "./components/periods";
 import { TimelineView } from "./components/TimelineView";
-import { BoardView, GalleryView, ListView } from "./components/Views";
+import { BoardView, GalleryView, ListView, PhoneCards } from "./components/Views";
 import { CatalogueGrid } from "./components/CatalogueGrid";
 import { Toolbar } from "./components/Toolbar";
 import type { Picker } from "./components/ViewSettings";
@@ -179,6 +180,7 @@ export function DataTable({
   layouts: givenLayouts,
   cards: givenCards,
   catalogue: givenCatalogue,
+  phoneCard,
   source: givenSource,
   looks: givenLooks,
   onLookChange,
@@ -372,6 +374,8 @@ export function DataTable({
   const { view, rows, remote } = state;
   const layout = layoutFrom(view.layout);
   const isTable = layout === "table";
+  const phone = usePhone();
+  const asPhoneCards = isTable && phone && !!phoneCard;
 
   const canChangeViews = !locked && !!savedViews && !!onViewChange;
   const saveForEveryone = async () => {
@@ -721,7 +725,7 @@ export function DataTable({
     const watch = new ResizeObserver(() => setBoxWidth(el.clientWidth));
     watch.observe(el);
     return () => watch.disconnect();
-  }, [isTable]);
+  }, [isTable, asPhoneCards]);
   const { widths, total } = useMemo(() => {
     const fixed = shownColumns.map((c) => widthOf(c, view.widths));
     return fitWidths(
@@ -1128,7 +1132,16 @@ export function DataTable({
             <GalleryView {...cardProps} />
           ))}
 
-        {isTable && (
+        {asPhoneCards &&
+          (loading ? (
+            <Skeleton className="h-64 w-full rounded-lg" />
+          ) : rows.length ? (
+            <PhoneCards rows={rows} rowId={rowId} card={phoneCard} />
+          ) : (
+            nothing
+          ))}
+
+        {isTable && !asPhoneCards && (
           <div ref={gridRef} style={widthVars}>
             <div
               ref={scrollRef}

@@ -42,6 +42,8 @@ export interface TakeStore {
   /** The open stock count that locks this part, if any. */
   lockedBy(partId: number): Promise<number | null>;
   take(t: Take): Promise<void>;
+  /** Puts back what was just taken by mistake. */
+  undo(t: Take): Promise<void>;
 }
 
 export interface TakeEnv {

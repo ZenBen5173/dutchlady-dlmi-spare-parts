@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
+import { PhoneCard } from "@/components/PhoneCard";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { errMsg, fmtDate } from "@/lib/utils";
 import { HelpPopover } from "@/components/ui/help-popover";
@@ -113,6 +114,18 @@ export function WarrantyTab({ toast }: { toast: Toast }) {
     { label: "Claims sent or approved", value: inProgress },
     { label: "Suppliers with repeat early failures", value: repeatSuppliers },
   ];
+  const claim = (r: Claim) =>
+    can("buyer", "admin") ? (
+      <select className="input w-full sm:w-auto sm:py-1 sm:text-xs" aria-label={`Claim for ${r.code}`} value={r.claim_status} onChange={(e) => setStatus(r, e.target.value)}>
+        <option value="claimable">Claimable</option>
+        <option value="claimed">Claim sent</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="not_claimed">Not claiming</option>
+      </select>
+    ) : (
+      <Pill tone={CLAIM_TONE[r.claim_status] ?? "slate"}>{r.claim_status.replace("_", " ")}</Pill>
+    );
   return (
     <div className="space-y-6">
       <TabHeader
@@ -137,6 +150,41 @@ export function WarrantyTab({ toast }: { toast: Toast }) {
         </section>
       </div>
       <div>
+        {/* a phone shows each failure as a card, with the claim in sight */}
+        <ul className="space-y-3 sm:hidden">
+          {rows.map((r) => {
+            const cover = r.warranty_months * 30;
+            return (
+              <li key={r.movement_id}>
+                <PhoneCard
+                  more={[
+                    ["Installed", fmtDate(r.installed_on)],
+                    ["Failed", fmtDate(r.failed_on)],
+                    ["Supplier", r.supplier_name ?? "—"],
+                    ["Reason", r.reason ?? "—"],
+                  ]}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <PartCell id={r.part_id} code={r.code} description={r.description} image={r.image_path} />
+                    <Pill tone="slate">{machineName(r.machine_id)}</Pill>
+                  </div>
+                  <p className="mt-3 text-sm">
+                    Lasted <b className="font-semibold">{r.days_in_service}</b> of {cover} days
+                  </p>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+                    <div className="h-full rounded-full bg-red-600" style={{ width: `${Math.min(100, (r.days_in_service / Math.max(1, cover)) * 100)}%` }} />
+                  </div>
+                  <div className="mt-3">
+                    <p className="mb-1 text-xs text-muted-foreground">Claim</p>
+                    {claim(r)}
+                  </div>
+                </PhoneCard>
+              </li>
+            );
+          })}
+          {rows.length === 0 && <li className="card p-8 text-center text-sm text-slate-500">Nothing to show yet.</li>}
+        </ul>
+        <div className="max-sm:hidden">
         <Table
           head={[
             "Part",
@@ -165,21 +213,12 @@ export function WarrantyTab({ toast }: { toast: Toast }) {
               </td>
               <td className={`${td} max-w-36 truncate text-xs`}>{r.supplier_name ?? "—"}</td>
               <td className={td}>
-                {can("buyer", "admin") ? (
-                  <select className="input w-auto py-1 text-xs" value={r.claim_status} onChange={(e) => setStatus(r, e.target.value)}>
-                    <option value="claimable">Claimable</option>
-                    <option value="claimed">Claim sent</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="not_claimed">Not claiming</option>
-                  </select>
-                ) : (
-                  <Pill tone={CLAIM_TONE[r.claim_status] ?? "slate"}>{r.claim_status.replace("_", " ")}</Pill>
-                )}
+                {claim(r)}
               </td>
             </tr>
           ))}
         </Table>
+        </div>
       </div>
       <div>
         <h3 className="mb-2 section-title">Supplier quality</h3>

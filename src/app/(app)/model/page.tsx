@@ -91,7 +91,8 @@ export default function ModelPage() {
   const busy = status === "learning" || status === "replaying";
 
   return (
-    <div className="flex flex-col gap-4">
+    // the moving picture is drawn larger than its box: on a phone it is cut at the screen edge, or the page slides sideways
+    <div className="flex flex-col gap-4 max-sm:-mx-4 max-sm:overflow-x-clip max-sm:px-4">
       <div className="flex items-center gap-2">
         <h1 className="page-title">Prediction model</h1>
         <HowItWorks />
@@ -241,20 +242,42 @@ function MetricsTable({
   const cols = ["Accuracy", "Precision", "Recall", "F1", "AUC"] as const;
   const val = (s: Scores, c: (typeof cols)[number]) =>
     c === "Accuracy" ? pct(s.accuracy) : c === "Precision" ? pct(s.precision) : c === "Recall" ? pct(s.recall) : c === "F1" ? pct(s.f1) : Number.isFinite(s.auc) ? s.auc.toFixed(2) : "—";
+  const name = (c: (typeof cols)[number]) => (
+    <span className="inline-flex items-center gap-1">
+      {c}
+      <HelpPopover label={`What is ${c}?`} iconClassName="size-3">
+        <p>{METRIC_HELP[c]}</p>
+      </HelpPopover>
+    </span>
+  );
   return (
     <div>
-      <table className="w-full text-sm">
+      <ul className="space-y-3 sm:hidden">
+        {rows.map((r) => (
+          <li key={r.label} className={cn("rounded-xl border border-border p-3", r.muted && "text-muted-foreground")}>
+            <p className="mb-2 text-sm font-medium">{r.label}</p>
+            {r.scores && r.scores.positives > 0 ? (
+              <dl className="grid grid-cols-3 gap-x-2 gap-y-3 text-center">
+                {cols.map((c) => (
+                  <div key={c} className="flex flex-col-reverse">
+                    <dt className="text-xs text-muted-foreground">{name(c)}</dt>
+                    <dd className="font-semibold tabular-nums">{val(r.scores!, c)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">Not enough data</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <table className="w-full text-sm max-sm:hidden">
         <thead>
           <tr className="text-xs text-muted-foreground">
             <th className="py-1 text-left font-medium" />
             {cols.map((c) => (
               <th key={c} className="py-1 text-center font-medium">
-                <span className="inline-flex items-center gap-1">
-                  {c}
-                  <HelpPopover label={`What is ${c}?`} iconClassName="size-3">
-                    <p>{METRIC_HELP[c]}</p>
-                  </HelpPopover>
-                </span>
+                {name(c)}
               </th>
             ))}
           </tr>

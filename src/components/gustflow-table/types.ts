@@ -319,6 +319,13 @@ export type CatalogueChip = {
   title?: string;
 };
 
+export interface CatalogueAction {
+  label: string;
+  doneLabel?: string;
+  icon?: ReactNode;
+  onClick: (row: Record<string, unknown>) => void;
+}
+
 /** How a row becomes a picture card in the Catalogue view. */
 export interface CatalogueDef {
   /** The picture's URL; none draws a placeholder. */
@@ -333,13 +340,8 @@ export interface CatalogueDef {
   chips?: (row: Record<string, unknown>) => CatalogueChip[];
   /** A corner ribbon that opens to its word on hover, e.g. "Clearance". */
   ribbon?: (row: Record<string, unknown>) => { text: string; color?: string; icon?: ComponentType<{ className?: string }> } | undefined;
-  /** One button that rises in when the card is hovered. */
-  action?: {
-    label: string;
-    doneLabel?: string;
-    icon?: ReactNode;
-    onClick: (row: Record<string, unknown>) => void;
-  };
+  /** One button that rises in when the card is hovered. As a function it can differ from row to row. */
+  action?: CatalogueAction | ((row: Record<string, unknown>) => CatalogueAction | undefined);
   /** Which view opens first. Default "catalogue". */
   defaultView?: "catalogue" | "table";
 }
@@ -565,6 +567,8 @@ export interface DataTableProps {
   layouts?: Layout[];
   /** Gallery as the library's Catalogue card: picture, chips, ribbon, one action, ticking. Without `layouts` it gives Gallery and Table. */
   catalogue?: CatalogueDef;
+  /** On a phone the Table layout draws each row as this card, after search, filter and sort, so nobody has to swipe sideways. Added for the DLMI app. */
+  phoneCard?: (row: Record<string, unknown>) => ReactNode;
   /** how rows look as cards in Board / Gallery / List. */
   cards?: import("./components/Views").CardDef;
   /** group the rows by this column key, set by the page (its own Group by, shared with its board). */

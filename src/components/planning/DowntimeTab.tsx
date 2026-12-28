@@ -112,14 +112,16 @@ export function DowntimeTab({ toast }: { toast: Toast }) {
   const { machineName } = useApp();
   const { risk, reload } = useMachineRisk();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<DraftLine[] | null>(null);
+  const [draft, setDraft] = useState<{ lines: DraftLine[]; note?: string } | null>(null);
   if (risk === undefined) return <Loading />;
   if (risk === null) return <LoadError msg="no answer from the database" />;
 
   const { stops, costs } = risk;
   const assumed = stops.some((s) => costs.isAssumed(s.part.machine_id));
   const express = stops.filter((s) => s.risk.best === "express");
-  const order = (s: StopRow) => setDraft([{ part: s.part, qty: s.orderQty }]);
+  // when express is the cheapest, the order has to say so, or it goes out as a normal delivery
+  const order = (s: StopRow) =>
+    setDraft({ lines: [{ part: s.part, qty: s.orderQty }], note: s.risk.best === "express" && s.risk.express ? `Express delivery, ${days(s.risk.express.days)}` : undefined });
 
   return (
     <section className="space-y-4">
@@ -211,7 +213,7 @@ export function DowntimeTab({ toast }: { toast: Toast }) {
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit costs">
         <CostForm costs={costs} onClose={() => setEditing(false)} onSaved={reload} toast={toast} />
       </Modal>
-      <NewOrderModal open={!!draft} onClose={() => setDraft(null)} lines={draft ?? undefined} />
+      <NewOrderModal open={!!draft} onClose={() => setDraft(null)} lines={draft?.lines} note={draft?.note} />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, Loader2, PackageOpen, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Loader2, PackageOpen, TriangleAlert, Undo2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { AmountStep } from "./AmountStep";
 import { FindStep } from "./FindStep";
@@ -36,7 +36,9 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [shelf, setShelf] = useState<string | null>(null);
-  const [taken, setTaken] = useState<{ qty: number; from: string; left: number } | null>(null);
+  const [taken, setTaken] = useState<{ take: Take; from: string; left: number } | null>(null);
+  /** what was just put back, said once above the amount */
+  const [putBack, setPutBack] = useState<string | null>(null);
 
   const list = oldestFirst(boxes ?? []);
   const oldest = list[0] ?? null;
@@ -45,6 +47,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
 
   const go = (s: Step) => {
     setProblem(null);
+    setPutBack(null);
     setNewer(null);
     setStep(s);
   };
@@ -151,13 +154,42 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
     if (!part) return;
     setBusy(true);
     setProblem(null);
+    setPutBack(null);
     try {
-      await store.take({ ...t, part, boxId: box?.id ?? null });
+      const done: Take = { ...t, part, boxId: box?.id ?? null };
+      await store.take(done);
       const from = splitTake(list, box?.id ?? null, t.qty).map((s) => boxRef(s.box.id)).join(" and ");
-      setTaken({ qty: t.qty, from, left: part.qty_on_hand - t.qty });
+      setTaken({ take: done, from, left: part.qty_on_hand - t.qty });
       setStep("done");
     } catch (e) {
       setProblem(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Back from the last screen: puts the stock back, then returns to the amount to take it again or leave. */
+  async function undo() {
+    if (!taken || busy) return;
+    const { part: p, qty, boxId } = taken.take;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await store.undo(taken.take);
+    } catch (e) {
+      setProblem(errMsg(e));
+      return setBusy(false);
+    }
+    // it is put back from here on, so nothing below may offer to do it again
+    setTaken(null);
+    try {
+      const now = await open(p.id); // the boxes may have changed
+      const same = now?.find((b) => b.id === boxId) ?? null;
+      setBox(same);
+      go(now?.length && !same ? "box" : "amount");
+      setPutBack(`Put back ${qty} ${p.unit}. Nothing is taken.`);
+    } catch {
+      reset();
     } finally {
       setBusy(false);
     }
@@ -169,9 +201,16 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
   return (
     <div className="mx-auto max-w-xl pb-6">
       <div className="mb-4 flex min-h-11 items-center gap-1">
-        {step !== "find" && step !== "done" && (
-          <button type="button" onClick={back} aria-label="Back" className="-ml-2 grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
-            <ArrowLeft className="size-5" />
+        {step !== "find" && (
+          <button
+            type="button"
+            onClick={step === "done" ? undo : back}
+            disabled={busy}
+            aria-label={step === "done" ? "Undo, put it back" : "Back"}
+            title={step === "done" ? "Undo, put it back" : undefined}
+            className="-ml-2 grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+          >
+            {step !== "done" ? <ArrowLeft className="size-5" /> : busy ? <Loader2 className="size-5 animate-spin" /> : <Undo2 className="size-5" />}
           </button>
         )}
         <h1 className="page-title">Take stock</h1>
@@ -202,6 +241,12 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
             </p>
           </div>
         </div>
+      )}
+
+      {putBack && (
+        <p role="status" className="mb-4 flex items-start gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          <Check className="mt-0.5 size-4 shrink-0" /> {putBack}
+        </p>
       )}
 
       {problem && (
@@ -264,7 +309,7 @@ export function TakeFlow({ start }: { start?: { box?: string; shelf?: string; pa
                 <CheckCircle2 className="size-16 text-emerald-600" />
               </motion.span>
               <p className="mt-4 section-title">
-                {taken.qty} × {part.description ?? part.code}
+                {taken.take.qty} × {part.description ?? part.code}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {taken.from && `From ${taken.from}. `}

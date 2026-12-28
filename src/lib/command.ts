@@ -92,7 +92,7 @@ export function parseCommand(input: string, machines: Named[] = [], stations: Na
     .trim();
   const asksOnePart = /^(?:is|are|do|does|did)\b/.test(text) && !!rest;
   if ((status || (machine && !rest)) && !asksOnePart) {
-    const label = [status === "out" ? "Out of stock" : status === "risk" ? "Low stock" : "Parts", machine && `for ${machine.name}`, rest && `matching “${rest}”`]
+    const label = [status === "out" ? "Out of stock" : status === "risk" ? "At risk" : "Parts", machine && `for ${machine.name}`, rest && `matching “${rest}”`]
       .filter(Boolean)
       .join(" ");
     return { kind: "list", href: partsHref({ status, machineId: machine?.id, q: rest }), label };

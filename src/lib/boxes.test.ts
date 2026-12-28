@@ -58,4 +58,14 @@ describe("practice", () => {
     expect((await s.boxes(1))!.map((b) => [b.id, b.qty_left])).toEqual([[second.id, 4]]);
     await expect(s.take({ part, boxId: second.id, qty: 5, machineId: null, stationId: null, reason: "Other", note: "" })).rejects.toThrow("Only 4");
   });
+
+  it("puts everything back with Undo", async () => {
+    const s = createSampleTakeStore();
+    const part = (await s.part(1))!;
+    const t = { part, boxId: oldestFirst((await s.boxes(1))!)[0].id, qty: 2, machineId: null, stationId: null, reason: "Other", note: "" };
+    await s.take(t);
+    expect((await s.part(1))!.qty_on_hand).toBe(part.qty_on_hand - 2);
+    await s.undo(t);
+    expect((await s.part(1))!.qty_on_hand).toBe(part.qty_on_hand);
+  });
 });

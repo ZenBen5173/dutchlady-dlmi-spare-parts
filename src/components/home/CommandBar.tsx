@@ -199,7 +199,7 @@ export function CommandBar() {
               setAnswer(null);
             }}
             aria-label="Tell the system what you need"
-            placeholder={speech.listening ? "Say what you need" : "Ask anything"}
+            placeholder={speech.listening ? "Say what you need" : "Find, take or order a part"}
             autoComplete="off"
             enterKeyHint="go"
             className="block field-sizing-content max-h-60 min-h-20 w-full resize-none bg-transparent px-2.5 pt-2 text-base outline-none placeholder:text-muted-foreground"

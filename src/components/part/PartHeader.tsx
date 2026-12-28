@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Box, ChevronDown, Flag, MapPin, Minus, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Box, ChevronDown, Flag, MapPin, Minus, Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "@/components/AppProvider";
 import { PartImage, StatusChip } from "@/components/ui";
@@ -9,7 +9,7 @@ import { tween } from "@/lib/motion";
 import { fmtRM } from "@/lib/orders";
 import { spotsOf } from "@/lib/storeRoom";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { TASK_LABEL } from "@/lib/tasks";
+import { requestRestock, RESTOCK_SENT, TASK_LABEL } from "@/lib/tasks";
 import type { Part, PartRisk, RestockTask } from "@/lib/types";
 import { cn, errMsg } from "@/lib/utils";
 import type { Code } from "./usePartData";
@@ -43,11 +43,13 @@ export function PartHeader({
   const usedIn = [part.machine_id != null && machineName(part.machine_id), part.station_id != null && stationName(part.station_id)].filter((x) => x && x !== "—").join(", ");
   const lead = part.lead_time_days ?? risk?.lead_time_days ?? supplier?.lead_time_days;
 
+  const [sending, setSending] = useState(false);
   async function flag() {
-    const note = prompt("Why does this part need restocking? (optional)");
-    if (note === null) return;
-    const { error } = await supabaseBrowser().rpc("flag_restock", { p_part_id: part.id, p_note: note || null });
-    say(error ? errMsg(error) : "Restock requested, buyers notified", !error);
+    if (sending) return;
+    setSending(true);
+    const { error } = await requestRestock(part.id);
+    setSending(false);
+    say(error ? errMsg(error) : RESTOCK_SENT, !error);
     reload();
   }
 
@@ -114,11 +116,11 @@ export function PartHeader({
             </button>
           </div>
           {task ? (
-            <Link href={`/purchasing/orders?part=${part.id}`} className="rounded-lg bg-amber-50 p-2.5 text-center text-sm text-amber-800">
-              Restock task: <b className="font-semibold">{TASK_LABEL[task.status]}</b>
+            <Link href={`/purchasing/orders?part=${part.id}`} title="Open it in Restock" className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-amber-50 p-2.5 text-center text-sm font-semibold text-amber-800 hover:underline">
+              {TASK_LABEL[task.status]} <ArrowRight className="size-4 shrink-0" />
             </Link>
           ) : (
-            <button className="btn-secondary max-sm:h-11" onClick={flag}>
+            <button className="btn-secondary max-sm:h-11" onClick={flag} disabled={sending}>
               <Flag className="size-4" /> Needs restock
             </button>
           )}

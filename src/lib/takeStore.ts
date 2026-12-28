@@ -56,4 +56,11 @@ export const liveTakeStore: TakeStore = {
       boxId === null ? await sb.rpc("record_movement", { ...what, p_type: "take" }) : await sb.rpc("take_from_box", { ...what, p_box_id: boxId });
     if (error) throw error;
   },
+  // a return, so History keeps both lines
+  async undo({ part, qty, machineId, stationId }) {
+    const { error } = await supabaseBrowser().rpc("record_movement", {
+      p_part_id: part.id, p_type: "return", p_qty: qty, p_machine_id: machineId, p_station_id: stationId, p_reason: null, p_note: "Undo: taken by mistake",
+    });
+    if (error) throw error;
+  },
 };

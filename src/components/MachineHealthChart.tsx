@@ -12,7 +12,7 @@ export interface MachineHealth {
 
 const SEGMENTS = [
   { key: "out_of_stock", label: "Out", color: "#dc2626" },
-  { key: "at_risk", label: "High risk", color: "#f59e0b" },
+  { key: "at_risk", label: "At risk", color: "#f59e0b" },
   { key: "in_stock", label: "OK", color: "#10b981" },
 ] as const;
 
@@ -68,7 +68,7 @@ export function MachineHealthChart({ data }: { data: MachineHealth[] }) {
                 onMouseEnter={() => setActive(d.machine)}
                 onFocus={() => setActive(d.machine)}
                 tabIndex={0}
-                aria-label={`${d.machine}: ${d.out_of_stock} out, ${d.at_risk} high risk, ${d.in_stock} OK`}
+                aria-label={`${d.machine}: ${d.out_of_stock} out, ${d.at_risk} at risk, ${d.in_stock} OK`}
               >
                 <span
                   className={cn(

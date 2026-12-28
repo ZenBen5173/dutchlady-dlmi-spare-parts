@@ -10,7 +10,7 @@ import { cn, fmtDate } from "@/lib/utils";
 
 const RISK_CLASS: Record<RiskClass, string> = {
   out: "bg-red-100 text-red-800 ring-red-200",
-  high: "bg-orange-100 text-orange-800 ring-orange-200",
+  high: "bg-red-100 text-red-800 ring-red-200",
   medium: "bg-amber-100 text-amber-800 ring-amber-200",
   low: "bg-emerald-100 text-emerald-800 ring-emerald-200",
   unknown: "bg-slate-100 text-slate-400 ring-slate-200",

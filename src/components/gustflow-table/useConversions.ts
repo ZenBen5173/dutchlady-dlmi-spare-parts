@@ -142,10 +142,10 @@ export function withGivenRows({
       subtitle: on(catalogue.subtitle),
       chips: on(catalogue.chips),
       ribbon: on(catalogue.ribbon),
-      action: catalogue.action && {
-        ...catalogue.action,
-        onClick: (row) => catalogue.action!.onClick(givenRow(row)),
-      },
+      action:
+        typeof catalogue.action === "function"
+          ? on(catalogue.action)
+          : catalogue.action && { ...catalogue.action, onClick: on(catalogue.action.onClick)! },
     },
   };
 }

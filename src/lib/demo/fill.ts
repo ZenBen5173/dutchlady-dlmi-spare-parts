@@ -21,6 +21,8 @@ const [AISYAH, HAKIM] = SAMPLE_PEOPLE;
 export function derive(p: Row) {
   p.stock_status = p.qty_unknown ? "unknown" : p.qty_on_hand <= 0 ? "out" : p.qty_on_hand <= Math.max(p.threshold, 1) ? "risk" : "ok";
   p.search_text = `${p.code} ${p.alt_codes ?? ""} ${p.description ?? ""} ${p.bin ?? ""}`.toLowerCase();
+  // also without dashes and spaces, so "oring" finds "O-ring"
+  p.search_text += ` ${p.search_text.replace(/[\s-]+/g, "")}`;
 }
 
 export const nextId = (rows: Row[]) => rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
@@ -348,7 +350,9 @@ function orders(t: Tables, received: Row[], spare: Row[], now: number) {
     if (!found) continue;
     const id = add(found.supplier, found.lines, p.status, p.times, p.expected);
     const ordered = p.status === "ordered";
-    if (p.status !== "cancelled")
+    // like the real cancel: its parts go back to waiting for someone to order them
+    if (p.status === "cancelled") for (const l of found.lines) task(t, l.part, "alerted", p.times.created - DAY);
+    else
       for (const l of found.lines) task(t, l.part, ordered ? "ordered" : "alerted", p.times.created - DAY, { order_id: id, po_number: ordered ? orderRef(id) : null, ordered_at: ordered ? iso(now - 9 * DAY) : null });
   }
   // and a few still waiting for someone to order them

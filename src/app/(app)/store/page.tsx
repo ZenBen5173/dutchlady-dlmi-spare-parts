@@ -162,7 +162,7 @@ function Store() {
                   <strong>Red</strong>: a part in the bin is out of stock. These bins also stick out.
                 </p>
                 <p>
-                  <strong>Yellow</strong>: some parts are high risk. Darker means more of them.
+                  <strong>Yellow</strong>: some parts are At risk. Darker means more of them.
                 </p>
                 <p>
                   <strong>Rack buttons</strong>: how many of the listed parts are on that rack.

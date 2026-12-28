@@ -21,6 +21,7 @@ import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { switchTab } from "@/lib/switchTab";
 import type { Part } from "@/lib/types";
+import { useStoreRisk } from "@/lib/useStoreRisk";
 
 interface ByMachine {
   machine: string;
@@ -76,6 +77,7 @@ async function loadTopParts(): Promise<TopPart[]> {
 /** The full stock view: everything the dashboard showed before the home page replaced it. */
 function Overview() {
   const kpi = useStockKpis();
+  const store = useStoreRisk();
   const router = useRouter();
   const [byMachine, setByMachine] = useLastSeen<ByMachine[]>("reports-by-machine", []);
   const [topParts, setTopParts] = useLastSeen<TopPart[]>("reports-top-parts", []);
@@ -115,7 +117,7 @@ function Overview() {
 
   return (
     <div className="space-y-4">
-      <StockDonuts kpi={kpi} />
+      <StockDonuts kpi={kpi} store={store} />
 
       <div className="card min-w-0 overflow-hidden p-4">
         <h2 className="mb-4 section-title">Stock health by machine</h2>
@@ -124,7 +126,7 @@ function Overview() {
 
       <ServiceReadiness />
 
-      <RunoutList />
+      <RunoutList store={store} />
 
       <section className="card p-4">
         <h2 className="mb-2 section-title">Most used parts</h2>
