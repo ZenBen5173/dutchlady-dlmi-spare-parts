@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { ColumnDef } from "@/components/gustflow-table/types";
 import { PartCell } from "@/components/planning/common";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cheaperSwaps, unitsUsed, type Swap } from "@/lib/spend";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { useReorderPlan, type Suggestion } from "@/lib/useReorderPlan";
 import { SwapRow } from "./SwapRow";
 import { Estimate, Loading, LoadError, ReportTitle, rm, Toggle, usageBasis } from "./common";
 import { useSpend, type SpendPart } from "./useSpend";
@@ -20,11 +20,12 @@ const APPROVAL = { key: "ask", label: "Needs approval", tone: "amber" } as const
 
 /** Shipping saved by ordering each supplier's due parts together, the same sum as Planning > Combined orders. */
 type Shipping = { supplier: string; parts: number; saved: number };
-async function loadShipping(): Promise<Shipping[] | null> {
-  const { data, error } = await supabaseBrowser().from("reorder_suggestions").select("supplier_name, shipping_cost").eq("needs_order", true).not("supplier_id", "is", null).limit(1000);
-  if (error) return null;
+function shippingFrom(plan: Suggestion[]): Shipping[] {
   const by = new Map<string, { n: number; cost: number }>();
-  for (const r of (data ?? []) as { supplier_name: string; shipping_cost: number | null }[]) by.set(r.supplier_name, { n: (by.get(r.supplier_name)?.n ?? 0) + 1, cost: Number(r.shipping_cost ?? 0) });
+  for (const r of plan) {
+    if (!r.needs_order || !r.supplier_name) continue;
+    by.set(r.supplier_name, { n: (by.get(r.supplier_name)?.n ?? 0) + 1, cost: Number(r.shipping_cost ?? 0) });
+  }
   return [...by].map(([supplier, { n, cost }]) => ({ supplier, parts: n, saved: cost * (n - 1) })).sort((a, b) => b.saved - a.saved);
 }
 
@@ -34,10 +35,8 @@ export function SavingsReport() {
   const { spend, error } = useSpend();
   const [view, setView] = useState<"list" | "table">("list");
   const [more, setMore] = useState(false);
-  const [shipping, setShipping] = useState<Shipping[] | null | undefined>(undefined);
-  useEffect(() => {
-    loadShipping().then(setShipping, () => setShipping(null));
-  }, []);
+  const { rows: plan } = useReorderPlan();
+  const shipping = useMemo(() => plan && shippingFrom(plan), [plan]);
   const swaps = useMemo(() => (spend ? cheaperSwaps(spend.parts, unitsUsed(spend.moves)) : []), [spend]);
   const supplier = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
   const data: Row[] = useMemo(

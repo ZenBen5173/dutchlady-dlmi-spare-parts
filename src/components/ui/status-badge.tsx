@@ -1,4 +1,4 @@
-import type { PartRisk, StockStatus } from "@/lib/types";
+import { partStatus } from "@/lib/reorder";
 import { cn } from "@/lib/utils";
 
 export type StatusTone = "red" | "orange" | "amber" | "green" | "slate" | "grey";
@@ -28,23 +28,26 @@ export interface Status {
   tone: StatusTone;
 }
 
+const USAGE_STATUS = {
+  out: { key: "out", label: "Out of stock", tone: "red" },
+  order: { key: "order", label: "Order now", tone: "orange" },
+  soon: { key: "soon", label: "Reorder soon", tone: "amber" },
+  ontrack: { key: "ontrack", label: "On track", tone: "green" },
+  nomove: { key: "nomove", label: "No movement", tone: "slate" },
+  unknown: { key: "unknown", label: "Qty unknown", tone: "grey" },
+} satisfies Record<string, Status>;
+
 /**
- * One plain-language status for a part, from its stock and usage.
- * Shared by the part page, the Parts table and the catalogue cards so they never disagree.
+ * One plain-language status for a part, the same as Planning's list (see partStatus). Shared by the part page, the Parts
+ * table and the catalogue cards so they never disagree. Null while the reorder plan is not there yet.
  */
-export function usageStatus(p: { stock_status: StockStatus; risk_level?: PartRisk["risk_level"] | null; events?: number | null }): Status {
-  if (p.stock_status === "unknown") return { key: "unknown", label: "Qty unknown", tone: "grey" };
-  if (p.stock_status === "out") return { key: "out", label: "Out of stock", tone: "red" };
-  const ev = p.events ?? 0;
-  const rl = p.risk_level ?? (ev > 0 ? "low" : "unknown");
-  if (rl === "high") return { key: "order", label: "Order now", tone: "orange" };
-  if (rl === "medium") return { key: "soon", label: "Reorder soon", tone: "amber" };
-  if (ev > 0) return { key: "ontrack", label: "On track", tone: "green" };
-  return { key: "nomove", label: "No movement", tone: "slate" };
+export function usageStatus(p: Parameters<typeof partStatus>[0]): Status | null {
+  const key = partStatus(p);
+  return key && USAGE_STATUS[key];
 }
 
 /** Every usage status, in the order they should appear in a filter or legend. */
-export const USAGE_STATUS_ORDER = ["Out of stock", "Order now", "Reorder soon", "On track", "No movement", "Qty unknown"];
+export const USAGE_STATUS_ORDER = Object.values(USAGE_STATUS).map((s) => s.label);
 
 /**
  * Warranty standing of the fitted part, from its warranty period and when it was last used (fitted).

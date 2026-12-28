@@ -13,6 +13,7 @@ import { sameSpec } from "@/lib/sameSpec";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Part } from "@/lib/types";
 import { usePhone } from "@/lib/usePhone";
+import { useReorderPlan } from "@/lib/useReorderPlan";
 import { AddPriceModal, type PriceDraft } from "./AddPriceModal";
 import { EstimateChip } from "./PartHeader";
 
@@ -26,7 +27,7 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
   const editable = can("buyer", "admin") && !missing;
   const phone = usePhone();
   // which supplier is cheapest depends on how many are bought, so use the number Planning says to order
-  const [planned, setPlanned] = useState<number | null | undefined>(undefined);
+  const { rows: plan } = useReorderPlan(part.id, part.qty_on_hand);
 
   const { id, standard } = part;
   useEffect(() => {
@@ -44,22 +45,9 @@ export function SuppliersTab({ part, entries, missing, reload, say }: { part: Pa
     };
   }, [id, standard]);
 
-  useEffect(() => {
-    let alive = true;
-    supabaseBrowser()
-      .from("reorder_suggestions")
-      .select("suggested_order_qty")
-      .eq("part_id", id)
-      .maybeSingle()
-      .then(({ data }) => alive && setPlanned(data?.suggested_order_qty ?? null));
-    return () => {
-      alive = false;
-    };
-  }, [id, part.qty_on_hand]);
+  if (!entries || !twins || plan === undefined) return <Loading />;
 
-  if (!entries || !twins || planned === undefined) return <Loading />;
-
-  const qty = Math.max(1, planned ?? part.restock_qty);
+  const qty = Math.max(1, plan?.[0]?.suggested_order_qty ?? part.restock_qty);
   const newest = latestBySupplier(entries);
   const byId = new Map(suppliers.map((s) => [s.id, s]));
   const ids = [...new Set([...(part.supplier_id != null ? [part.supplier_id] : []), ...newest.keys()])];

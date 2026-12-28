@@ -11,11 +11,12 @@ import type { CatalogueDef, ColumnDef } from "@/components/gustflow-table/types"
 import { SearchBox } from "@/components/ui/search-bar";
 import { StatusBadge, USAGE_STATUS_ORDER, WARRANTY_STATUS_ORDER, usageStatus, warrantyStatus } from "@/components/ui/status-badge";
 import { usePartSearch } from "@/lib/usePartSearch";
+import { useReorderPlan } from "@/lib/useReorderPlan";
 import { useScrollRestore } from "@/lib/useScrollRestore";
 import { useLastSeen } from "@/lib/lastSeen";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { OPEN_TASK, requestRestock, RESTOCK_SENT } from "@/lib/tasks";
-import type { Part, PartRisk, StockStatus, TaskStatus } from "@/lib/types";
+import type { Part, StockStatus, TaskStatus } from "@/lib/types";
 import { errMsg, STATUS_STYLE } from "@/lib/utils";
 import { AiMark, RiskBadge, usePredictions } from "@/components/model/AiPrediction";
 import { RISK_LABEL, RISK_ORDER } from "@/lib/stockModel";
@@ -23,12 +24,12 @@ import { RISK_LABEL, RISK_ORDER } from "@/lib/stockModel";
 type Row = Record<string, unknown> & { id: string; part: Part };
 
 /** Just the risk fields the Usage and Warranty columns need, by part id. */
-type RiskRow = { risk_level: PartRisk["risk_level"]; events: number; last_out: string | null; lead_time_days: number };
+type RiskRow = { events: number; last_out: string | null; lead_time_days: number };
 
 export default function PartsPage() {
   const router = useRouter();
   const { machineName, stationName, can } = useApp();
-  const { parts, loading, photos, partOf, search } = usePartSearch("parts");
+  const { all, parts, loading, photos, partOf, search } = usePartSearch("parts");
   const [modal, setModal] = useState<{ parts: Part[]; type: "take" | "return" } | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   // Put the list back where it was when returning from a part's page.
@@ -52,9 +53,9 @@ export default function PartsPage() {
       const sb = supabaseBrowser();
       const out = new Map<number, RiskRow>();
       for (let from = 0; from < 6000; from += 1000) {
-        const { data, error } = await sb.from("part_risk").select("part_id, risk_level, events, last_out, lead_time_days").range(from, from + 999);
+        const { data, error } = await sb.from("part_risk").select("part_id, events, last_out, lead_time_days").range(from, from + 999);
         if (error || !data) break;
-        for (const r of data as (RiskRow & { part_id: number })[]) out.set(r.part_id, { risk_level: r.risk_level, events: r.events, last_out: r.last_out, lead_time_days: r.lead_time_days });
+        for (const r of data as (RiskRow & { part_id: number })[]) out.set(r.part_id, { events: r.events, last_out: r.last_out, lead_time_days: r.lead_time_days });
         if (data.length < 1000) break;
       }
       setRiskBy(out);
@@ -65,11 +66,15 @@ export default function PartsPage() {
   const leadBy = useMemo(() => new Map([...riskBy].map(([id, r]) => [id, r.lead_time_days])), [riskBy]);
   const { predictions } = usePredictions(parts, leadBy);
 
+  // The same reorder plan as Planning, so a part's status here always agrees with that list. Worked out again when stock changes.
+  const { rows: plan } = useReorderPlan(undefined, all);
+  const planBy = useMemo(() => new Map(plan?.map((r) => [r.part_id, r])), [plan]);
+  const statusOf = useCallback((p: Part) => usageStatus({ stock_status: p.stock_status, events: riskBy.get(p.id)?.events, plan: planBy.get(p.id) }), [riskBy, planBy]);
+
   const rows: Row[] = useMemo(
     () =>
       parts.map((p) => {
         const rk = riskBy.get(p.id);
-        const usage = usageStatus({ stock_status: p.stock_status, risk_level: rk?.risk_level, events: rk?.events });
         const warranty = warrantyStatus(p.warranty_months, rk?.last_out);
         const pr = predictions.get(p.id);
         return {
@@ -81,7 +86,7 @@ export default function PartsPage() {
           machine: machineName(p.machine_id),
           station: p.station_id ? stationName(p.station_id) : "",
           status: p.stock_status,
-          usage: usage.label,
+          usage: statusOf(p)?.label ?? null,
           warranty: warranty.label,
           qty: p.qty_unknown ? null : p.qty_on_hand,
           unit: p.unit,
@@ -91,7 +96,7 @@ export default function PartsPage() {
           ai_reorder: pr && !p.qty_unknown ? pr.reorderPoint : null,
         };
       }),
-    [parts, photos, machineName, stationName, riskBy, predictions],
+    [parts, photos, machineName, stationName, riskBy, predictions, statusOf],
   );
 
   // not filterable here: the search bar above is the one place to filter
@@ -118,12 +123,11 @@ export default function PartsPage() {
         filterable: true,
         width: 150,
         icon: "activity",
-        help: "A plain reading of each part from its stock and how fast it is used: Order now, Reorder soon, On track, No movement, Out of stock or Qty unknown.",
+        help: "The same as Planning's list. Order now: it could run out before a new order arrives. Reorder soon: down to its quantity limit, but the order can wait a little.",
         options: USAGE_STATUS_ORDER.map((s) => ({ value: s, label: s })),
         renderCell: (_v, row) => {
-          const p = (row as Row).part;
-          const rk = riskBy.get(p.id);
-          return <StatusBadge status={usageStatus({ stock_status: p.stock_status, risk_level: rk?.risk_level, events: rk?.events })} />;
+          const s = statusOf((row as Row).part);
+          return s ? <StatusBadge status={s} /> : <span className="text-muted-foreground">{plan === undefined ? "…" : "—"}</span>;
         },
       },
       {
@@ -200,7 +204,7 @@ export default function PartsPage() {
         ],
       },
     ],
-    [riskBy, predictions],
+    [riskBy, predictions, statusOf, plan],
   );
 
   const catalogue: CatalogueDef = useMemo(
@@ -220,10 +224,9 @@ export default function PartsPage() {
         const p = (row as Row).part;
         const tone = p.stock_status === "ok" ? "ok" : p.stock_status === "risk" ? "warn" : p.stock_status === "out" ? "bad" : "neutral";
         const label = p.qty_unknown ? "Qty unknown" : p.qty_on_hand === 0 ? "Out of stock" : `${p.qty_on_hand} ${p.unit}`;
-        const rk = riskBy.get(p.id);
-        const u = usageStatus({ stock_status: p.stock_status, risk_level: rk?.risk_level, events: rk?.events });
+        const u = statusOf(p);
         // only the usage states the stock chip doesn't already say, so the card stays uncluttered
-        const usageChip = ["order", "soon", "nomove"].includes(u.key)
+        const usageChip = u && ["order", "soon", "nomove"].includes(u.key)
           ? [{ label: u.label, tone: (u.key === "order" ? "bad" : u.key === "soon" ? "warn" : "neutral") as "bad" | "warn" | "neutral" }]
           : [];
         return [
@@ -253,7 +256,7 @@ export default function PartsPage() {
         };
       },
     }),
-    [riskBy, machineName, stationName, asked, loadAsked, router],
+    [statusOf, machineName, stationName, asked, loadAsked, router],
   );
 
   const pick = (ids: string[]) => ids.map((id) => partOf(id)).filter((p): p is Part => !!p);

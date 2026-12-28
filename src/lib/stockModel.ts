@@ -321,6 +321,30 @@ export function predict(
   };
 }
 
+/**
+ * Days until an order must be placed: the day the part's chance of running out before a delivery would reach Medium.
+ * 0 means now, null means not within 3 years.
+ */
+export function daysToOrder(
+  m: ModelState,
+  part: { id: number; qty_on_hand: number },
+  leadDays: number,
+  opts: { now?: number; nParts?: number } = {},
+): number | null {
+  const post = posterior(m, part.id, opts.now ?? Date.now(), opts.nParts ?? 1500);
+  const k = Math.ceil(Math.max(0, part.qty_on_hand) / post.size);
+  const due = (wait: number) => probAtLeast(post.alpha, post.beta, leadDays + wait, k) >= MODEL_CONFIG.mediumP;
+  let hi = 3 * 365;
+  if (!due(hi)) return null;
+  let lo = 0;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (due(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
 export const RISK_LABEL: Record<RiskClass, string> = {
   out: "Out of stock",
   high: "High",

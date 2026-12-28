@@ -61,7 +61,7 @@ export function SettingsTab({
   return (
     <>
       <TabHeader title="Settings" line={editable ? "When to restock this part, where it goes and who supplies it." : "Only buyers and admins can change these."}>
-        <p><strong>Alert threshold</strong>: at or below this many, the part shows as At risk.</p>
+        <p><strong>Alert threshold</strong>: at or below this many, the part shows as At risk and goes on the Reorder list.</p>
         <p><strong>Reorder point</strong>: order again when stock drops to this. Leave it empty to use the suggested one.</p>
         <p><strong>Restock amount</strong>: how many to order at a time.</p>
         <p><strong>Other makers</strong>: whether the same part from a different maker may be fitted.</p>

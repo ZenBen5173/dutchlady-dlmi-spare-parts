@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, CalendarPlus, List, ShoppingCart, Trash2, Truck } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { PhoneCard, type Fact } from "@/components/PhoneCard";
+import { AiMark, RiskBadge } from "@/components/model/AiPrediction";
 import { StatusChip } from "@/components/ui";
 import { NewOrderModal, type DraftLine } from "@/components/orders/NewOrderModal";
 import { docRef, OPEN_ORDER, type PurchaseOrder } from "@/lib/orders";
@@ -12,57 +13,23 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import { DataTable } from "@/components/gustflow-table/DataTable";
 import type { ColumnDef } from "@/components/gustflow-table/types";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { RISK_LABEL, RISK_ORDER, type RiskClass } from "@/lib/stockModel";
 import type { StockStatus } from "@/lib/types";
+import { useReorderPlan, type Suggestion } from "@/lib/useReorderPlan";
 import { cn, errMsg, fmtDate, STATUS_STYLE } from "@/lib/utils";
 import { CalEvent, KIND_LABEL, Loading, PartCell, Pill, TabHeader, daysFromToday, kindTone, money } from "./common";
 
 /** Malaysia sales & service tax, applied to the parts subtotal in the combined-order estimate. */
 const SST_RATE = 0.1;
 
-export interface Suggestion {
-  part_id: number;
-  code: string;
-  description: string | null;
-  image_path: string | null;
-  qty_on_hand: number;
-  stock_status: StockStatus;
-  is_critical: boolean;
-  unit: string;
-  supplier_id: number | null;
-  supplier_name: string | null;
-  shipping_cost: number | null;
-  unit_price: number | null;
-  price_estimated: boolean;
-  daily_rate: number;
-  days_of_cover: number | null;
-  runout_date: string | null;
-  lead_time_days: number;
-  holiday_days: number;
-  effective_lead_days: number;
-  suggested_reorder_point: number;
-  effective_reorder_point: number;
-  suggested_order_qty: number;
-  shelf_life_months: number | null;
-  needs_order: boolean;
-  order_by_date: string | null;
-}
-
 function useSuggestions(horizonDays: number) {
-  const [rows, setRows] = useState<Suggestion[] | null>(null);
+  const { rows: plan, reload: reloadPlan, aiDown } = useReorderPlan();
   const [openTasks, setOpenTasks] = useState<Set<number>>(new Set());
   // parts already on a restock order that is still in progress, with that order
   const [onOrder, setOnOrder] = useState<Map<number, Pick<PurchaseOrder, "id" | "status" | "ordered_at" | "arrived_at">>>(new Map());
-  const reload = async () => {
+  const reloadOrders = useCallback(async () => {
     const sb = supabaseBrowser();
-    const until = new Date(Date.now() + horizonDays * 86400000).toISOString().slice(0, 10);
-    const [s, t, o] = await Promise.all([
-      sb
-        .from("reorder_suggestions")
-        .select("*")
-        .or(`needs_order.eq.true,order_by_date.lte.${until}`)
-        .neq("stock_status", "unknown")
-        .order("days_of_cover", { ascending: true, nullsFirst: false })
-        .limit(1000),
+    const [t, o] = await Promise.all([
       sb.from("restock_tasks").select("part_id").in("status", ["alerted", "registered_in_sap", "ordered"]),
       sb
         .from("purchase_order_lines")
@@ -71,15 +38,22 @@ function useSuggestions(horizonDays: number) {
     ]);
     type OL = { part_id: number; purchase_orders: Pick<PurchaseOrder, "id" | "status" | "ordered_at" | "arrived_at"> };
     setOnOrder(new Map(((o.data as unknown as OL[]) ?? []).map((x) => [x.part_id, x.purchase_orders])));
-    setRows((s.data as Suggestion[]) ?? []);
     setOpenTasks(new Set((t.data ?? []).map((x) => x.part_id)));
-  };
+  }, []);
   useEffect(() => {
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [horizonDays]);
-  return { rows, openTasks, onOrder, reload };
+    reloadOrders();
+  }, [reloadOrders]);
+  // on the list now, or to be ordered within the horizon. Parts never used are only listed at their limit.
+  const rows = useMemo(
+    () => plan && plan.filter((r) => r.needs_order || (r.pred.events > 0 && r.order_by_date != null && daysFromToday(r.order_by_date)! <= horizonDays)),
+    [plan, horizonDays],
+  );
+  return { rows, openTasks, onOrder, aiDown, reload: () => Promise.all([reloadPlan(), reloadOrders()]) };
 }
+
+/** Shown when the list could not be loaded, or when the model could not. */
+const PlanFailed = () => <p className="card p-6 text-sm text-slate-500">Couldn&apos;t load what to order. Refresh to try again.</p>;
+const AiDown = () => <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">The AI could not load, so this list only shows parts at their limit. Refresh to try again.</p>;
 
 /** One table row, carrying the full suggestion plus the scalar values the columns sort and filter on. */
 type ReorderRow = {
@@ -94,13 +68,13 @@ type ReorderRow = {
   orderqty: number;
   estcost: number | null;
   supplier: string;
-  used: boolean;
+  risk: RiskClass;
 };
 
 export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void }) {
   const { can } = useApp();
   const router = useRouter();
-  const { rows, openTasks, onOrder } = useSuggestions(45);
+  const { rows, openTasks, onOrder, aiDown } = useSuggestions(45);
   const [draft, setDraft] = useState<DraftLine[] | null>(null);
 
   // upcoming holidays / shutdowns, shared by the lead-time note and the calendar view
@@ -141,7 +115,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
           orderqty: r.suggested_order_qty,
           estcost: r.unit_price == null ? null : r.unit_price * r.suggested_order_qty,
           supplier: r.supplier_name ?? "",
-          used: r.daily_rate > 0 || r.is_critical || r.qty_on_hand <= 0,
+          risk: r.pred.risk,
         })),
     [rows],
   );
@@ -193,6 +167,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
         facts={[
           ["Order by", r.order_by_date ? <span className={cn(due && "font-medium text-red-700")}>{due ? "Today" : `${fmtDate(r.order_by_date)}, in ${by} days`}</span> : "—"],
           ["Runs out", r.qty_on_hand <= 0 ? "Already out" : r.runout_date ? `${fmtDate(r.runout_date)}, in ${lasts} ${lasts === 1 ? "day" : "days"}` : "—"],
+          ...(r.qty_on_hand > 0 ? [["AI risk", <RiskBadge key="ai" pred={r.pred} />] as Fact] : []),
         ]}
         more={[
           ["Supplier", r.supplier_name ?? "—"],
@@ -245,6 +220,19 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
           const r = (row as ReorderRow).s;
           return <StatusChip status={r.stock_status} qty={r.qty_on_hand} />;
         },
+        help: "How many are on the shelf now. At risk means the part is down to its limit, usually the last one.",
+      },
+      {
+        key: "risk",
+        label: "AI risk",
+        type: "select",
+        align: "center",
+        sortable: true,
+        filterable: true,
+        width: 120,
+        options: RISK_ORDER.filter((r) => r !== "unknown").map((r) => ({ value: r, label: RISK_LABEL[r] })),
+        help: "How likely the part is to run out before a new order could arrive. The same risk as in Reports and on the part's own page.",
+        renderCell: (_v, row) => <RiskBadge pred={(row as ReorderRow).s.pred} />,
       },
       {
         key: "lasts",
@@ -253,7 +241,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
         align: "center",
         sortable: true,
         width: 120,
-        help: "Days from today until we expect this part to run out, at the usual usage rate. The date underneath is that day.",
+        help: "Days from today until the AI expects this part to run out. The date underneath is that day. A dash means not in the next three years.",
         renderCell: (_v, row) => {
           const r = (row as ReorderRow).s;
           if (r.days_of_cover == null) return "—";
@@ -273,7 +261,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
         align: "center",
         sortable: true,
         width: 130,
-        help: "The last day to place the order so it still arrives before the part runs out. Red means it is already due.",
+        help: "The day the AI expects this part to become a Medium risk, so order before it. Red means order now.",
         renderCell: (_v, row) => {
           const r = (row as ReorderRow).s;
           if (!r.order_by_date) return "—";
@@ -283,6 +271,24 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
             <span className={due ? "font-medium text-red-700" : ""}>
               {fmtDate(r.order_by_date)}
               <span className={`block text-xs ${due ? "text-red-600" : "text-slate-500"}`}>{due ? "due now" : `in ${d} d`}</span>
+            </span>
+          );
+        },
+      },
+      {
+        key: "orderqty",
+        label: "Order qty",
+        type: "number",
+        align: "center",
+        sortable: true,
+        width: 120,
+        help: "How many to order: enough to cover the delivery time plus about two months, and never less than the part's restock amount.",
+        renderCell: (_v, row) => {
+          const r = (row as ReorderRow).s;
+          return (
+            <span className="font-semibold">
+              {r.suggested_order_qty}
+              {r.shelf_life_months && <span className="block text-xs font-normal text-slate-500">shelf life {r.shelf_life_months} mo</span>}
             </span>
           );
         },
@@ -329,25 +335,7 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
         align: "center",
         sortable: true,
         width: 120,
-        help: "When stock drops to this number, order more. A buyer can set it on the part's page, otherwise we suggest one from usage and lead time.",
-      },
-      {
-        key: "orderqty",
-        label: "Order qty",
-        type: "number",
-        align: "center",
-        sortable: true,
-        width: 120,
-        help: "How many to order: enough to cover the delivery time plus about two months, and never less than the part's restock amount.",
-        renderCell: (_v, row) => {
-          const r = (row as ReorderRow).s;
-          return (
-            <span className="font-semibold">
-              {r.suggested_order_qty}
-              {r.shelf_life_months && <span className="block text-xs font-normal text-slate-500">shelf life {r.shelf_life_months} mo</span>}
-            </span>
-          );
-        },
+        help: "When stock drops to this number, order more. A buyer can set it on the part's page. If not, it is the part's limit or the AI's number, whichever is higher.",
       },
       {
         key: "estcost",
@@ -363,15 +351,6 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
         },
       },
       { key: "supplier", label: "Supplier", type: "text", sortable: true, filterable: true, width: 160, icon: "factory", renderCell: (v) => (v ? String(v) : "—") },
-      {
-        key: "used",
-        label: "Used, critical or out",
-        type: "checkbox",
-        align: "center",
-        width: 120,
-        filterable: true,
-        help: "Parts that have been used, are marked critical, or have none left. On by default so never-used parts that are still in stock stay out of the way.",
-      },
       {
         key: "action",
         label: "",
@@ -389,21 +368,25 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
     [openTasks, onOrder, can, events],
   );
 
+  if (rows === null) return <PlanFailed />;
   if (!rows) return <Loading />;
   return (
     <div>
+      {aiDown && <AiDown />}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-1.5">
-            <h2 className="section-title">Recommended to order now</h2>
+            <h2 className="flex items-center gap-1.5 section-title">
+              What to order <AiMark />
+            </h2>
             <HelpPopover label="How are these worked out?">
-              <p>We look at how fast each part has been used and how long its supplier takes to deliver, adding extra days for public holidays like Raya and CNY.</p>
-              <p>If the stock left would run out before a new order could arrive, the part is listed here.</p>
-              <p><strong>Reorder at</strong> is the stock level where you should order, and <strong>Order qty</strong> covers the delivery time plus about two months.</p>
-              <p className="mt-2"><strong>Calendar</strong> shows the same parts by their order-by date, alongside public holidays and shutdowns.</p>
+              <p><strong>A part is listed</strong> when it is down to its limit, or when the AI says it could run out before a new order arrives.</p>
+              <p><strong>The AI decides the order</strong>: out of stock first, then High, then Medium. Last come the parts that are at their limit but not in a hurry.</p>
+              <p>The limit is the part&apos;s <strong>Alert threshold</strong>, on its Settings tab. Delivery time includes public holidays like Raya and CNY.</p>
+              <p className="mt-2"><strong>Calendar</strong> shows what to order in the next weeks by date, alongside public holidays and shutdowns.</p>
             </HelpPopover>
           </div>
-          <p className="mt-1 text-sm text-slate-500">Parts we suggest you order now so they arrive before they run out.</p>
+          <p className="mt-1 text-sm text-slate-500">Parts at their limit, and parts the AI says could run out. Most urgent first.</p>
         </div>
         <div className="flex shrink-0 rounded-lg bg-slate-100 p-0.5 text-sm">
           <ViewBtn active={view === "list"} onClick={() => pickView("list")} icon={List} label="List" />
@@ -421,7 +404,6 @@ export function ReorderTab({ toast }: { toast: (m: string, ok?: boolean) => void
           loading={!rows}
           canChangeType={false}
           exportable="dlmi-reorder-suggestions"
-          defaultRules={[{ id: "r-used", key: "used", op: "is_checked", value: "" }]}
           emptyState={
             <div className="card px-6 py-12 text-center text-sm text-muted-foreground">
               <p className="font-semibold text-foreground">Nothing needs ordering right now</p>
@@ -627,13 +609,12 @@ interface OrderGroup {
 }
 
 export function CombinedTab() {
-  const { rows, onOrder } = useSuggestions(30);
+  const { rows, onOrder, aiDown } = useSuggestions(30);
   const { can } = useApp();
   const [draft, setDraft] = useState<{ supplierId: number | null; lines: DraftLine[] } | null>(null);
   const groups = useMemo<OrderGroup[]>(() => {
     const m = new Map<string, OrderGroup>();
     for (const r of rows ?? []) {
-      if (!r.needs_order && !(r.daily_rate > 0)) continue;
       // already being ordered: it lives on its restock order now
       if (onOrder.has(r.part_id)) continue;
       const key = String(r.supplier_id ?? "none");
@@ -653,15 +634,17 @@ export function CombinedTab() {
       });
   }, [rows, onOrder]);
 
+  if (rows === null) return <PlanFailed />;
   if (!rows) return <Loading />;
 
   return (
     <div>
+      {aiDown && <AiDown />}
       <TabHeader
         title="Combined orders"
         line="Parts grouped by supplier, so you order them together in one delivery — one shipping fee, one PO per supplier."
       >
-        <p>We group every part that needs ordering (now or within 30 days) by its supplier, like a draft invoice you can hand over.</p>
+        <p>We group every part on the Reorder list, and those to order within 30 days, by supplier, like a draft invoice you can hand over.</p>
         <p className="mt-2">
           Prices and shipping are <b>estimates</b> from the last known cost — anything marked <span className="text-slate-400">est.</span> hasn&apos;t been
           confirmed with the supplier. SST is shown at {Math.round(SST_RATE * 100)}%. Treat totals as a guide, not a quote.
